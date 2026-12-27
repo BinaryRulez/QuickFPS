@@ -13,7 +13,8 @@ foreach($a in '60','60 opengl','60 window opengl'){
  logman stop diag -ets | Out-Null
  $st.GetMethod('Flush').Invoke($s,$null); Start-Sleep -Milliseconds 300
  "=== $a pid $($p.Id) exited=$($p.HasExited)"
- foreach($e in $ct.GetField('_frames',$b).GetValue($c)){ $k=$e.Key; "  quickfps pid=$($k.Process) kernel=$($k.Kernel) n=$($e.Value.Count)" }
+ if($p.HasExited){ Get-WinEvent -LogName Application -MaxEvents 20 | ? ProviderName -eq '.NET Runtime' | select -first 1 | % Message }
+ $en=$ct.GetField('_frames',$b).GetValue($c).GetEnumerator(); while($en.MoveNext()){ $e=$en.Current; $k=$e.Key; $kk=$k.GetType(); "  quickfps pid=$($kk.GetField('Process',$b).GetValue($k)) kernel=$($kk.GetProperty('Kernel',$b).GetValue($k)) n=$($e.Value.Count)" }
  $ev=Get-WinEvent -Path "$pwd\d.etl" -Oldest -ErrorAction SilentlyContinue
  $ev | ? { $_.ProcessId -eq $p.Id } | Group-Object Id | Sort-Object Count -desc | select -first 25 | % { "  kernel id=$($_.Name) n=$($_.Count) $($_.Group[0].TaskDisplayName)" }
  $ev | ? { $_.Id -eq 184 } | Group-Object ProcessId | % { "  184 pid=$($_.Name) $((Get-Process -Id $_.Name).Name) n=$($_.Count)" }

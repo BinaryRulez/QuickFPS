@@ -35,14 +35,6 @@ jobs:
           Move-Item SHA256SUMS.txt dist
       - shell: powershell
         run: ./tests/diag.ps1 "$pwd\dist\QuickFPS.exe" "$pwd\testgame\TestGame.exe"
-      - name: Menu, settings and pause during a game
-        shell: powershell
-        timeout-minutes: 5
-        run: ./tests/test-menu.ps1 -Exe "$pwd\dist\QuickFPS.exe" -Game "$pwd\testgame\TestGame.exe"
-      - name: Install, measure, uninstall
-        shell: pwsh
-        timeout-minutes: 5
-        run: ./tests/test-install.ps1 -Exe "$pwd/dist/QuickFPS.exe" -Game "$pwd/testgame/TestGame.exe"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -50,6 +50,7 @@ internal static unsafe class Program
     /// <summary>Returns what shows one image.</summary>
     private static Action StartOpenGl(IntPtr window)
     {
+        wglMakeCurrent(IntPtr.Zero, IntPtr.Zero); // OpenGL must be loaded before the pixel format is chosen
         IntPtr dc = GetDC(window);
         var format = new PixelFormat { Size = 40, Version = 1, Flags = 0x25, ColorBits = 32 }; // window, OpenGL, double buffer
         SetPixelFormat(dc, ChoosePixelFormat(dc, ref format), ref format);
