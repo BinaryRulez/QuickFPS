@@ -33,6 +33,8 @@ jobs:
             "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content SHA256SUMS.txt
           Move-Item SHA256SUMS.txt dist
+      - shell: powershell
+        run: ./tests/diag.ps1 "$pwd\dist\QuickFPS.exe" "$pwd\testgame\TestGame.exe"
       - name: Menu, settings and pause during a game
         shell: powershell
         timeout-minutes: 5
