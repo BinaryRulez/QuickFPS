@@ -29,6 +29,7 @@ namespace QuickFPS
             using (var response = request.GetResponse())
             {
                 string address = response.Headers["Location"] ?? "";
+                if (address.EndsWith("/releases", StringComparison.Ordinal)) return null; // nothing is published
                 if (!Version.TryParse(address.Substring(address.LastIndexOf('/') + 1).TrimStart('v'), out var latest))
                     throw new InvalidDataException(Texts.T("Réponse inattendue de GitHub.", "Unexpected answer from GitHub."));
                 return latest > Current ? latest : null;

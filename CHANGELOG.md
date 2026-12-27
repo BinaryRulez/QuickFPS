@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.0] - 2026-12-27
+
+- Les mises à jour marchent comme dans les autres utilitaires BinaryRulez. Quand il y en a une, un clic sur la notification l'installe.
+- Pas eu le temps de cliquer ? « Installer la mise à jour x.y.z » reste dans le menu du clic droit, à côté de « Rechercher une mise à jour ».
+- Si la mise à jour a été retirée entre-temps, un message le dit et l'entrée disparaît du menu.
+
 ## [1.1.0] - 2026-12-27
 
 - Températures du processeur (CPU) et de la carte graphique (GPU) à côté des FPS : clic droit, « Afficher les températures CPU et GPU ».
