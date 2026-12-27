@@ -6,7 +6,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>QuickFPS</RootNamespace>
     <AssemblyName>QuickFPS</AssemblyName>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Company>BinaryRulez</Company>
     <Product>QuickFPS</Product>
     <Description>QuickFPS</Description>
@@ -20,6 +20,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Management" />
     <Reference Include="System.Windows.Forms" />
     <EmbeddedResource Include="Active.ico" LogicalName="active.ico" />
     <EmbeddedResource Include="Paused.ico" LogicalName="paused.ico" />

@@ -36,13 +36,24 @@ try {
     Wait 4
     Assert (-not (Read-Overlay)) 'the preview goes away'
 
+    Assert (-not (Find 'CPU colour').Enabled) 'temperatures are off by default'
+    Click 'Show CPU and GPU temperatures'
+    Click 'CPU colour > Red'
+    Click 'GPU colour > Yellow'
+    Wait 0.5
+    Assert ((Read-Overlay) -match '^144 \d+.? \d+.?$') "preview with temperatures ($(Read-Overlay))"
+    Save-Screen 'temperatures.png'
+    $saved = Get-ItemProperty $key
+    Assert ($saved.ShowTemperatures -eq 1 -and $saved.CpuColor -ne $saved.GpuColor) 'temperature settings are saved'
+    Wait 4
+
     $process = Start-Process $Game '60 window' -PassThru
     Wait 5
     Assert (-not (Read-Overlay)) 'unknown program in a window'
     Click 'Show in TestGame.exe'
     Wait 2
     $shown = Read-Overlay
-    Assert ($shown -and [Math]::Abs([int]$shown - 60) -le 6) "shown on request ($shown)"
+    Assert ($shown -and [Math]::Abs([int]($shown -split ' ')[0] - 60) -le 6) "shown on request ($shown)"
     Save-Screen 'window.png'
     Assert (Find 'Show in TestGame.exe').Checked 'the choice is ticked'
 
@@ -56,7 +67,7 @@ try {
     Assert (Read-Overlay) 'resumed'
 
     Click 'Position > Bottom right'
-    Click 'Colour > Green'
+    Click 'FPS colour > Green'
     Click 'Size > Very large'
     Wait 1
     Save-Screen 'green.png'
@@ -69,7 +80,7 @@ try {
         Click "Language / Langue > $language"
         $menu.Show(300, 60)
         Wait 1
-        foreach ($i in 4, 5, 6) { $menu.Items[$i].ShowDropDown(); Wait 0.7; Save-Screen "menu-$($language.Substring(0, 2))-$i.png" }
+        foreach ($i in 4, 5, 6, 9, 10) { $menu.Items[$i].ShowDropDown(); Wait 0.7; Save-Screen "menu-$($language.Substring(0, 2))-$i.png" }
         $menu.Close()
         Wait 0.5
     }

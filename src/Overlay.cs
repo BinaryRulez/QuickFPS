@@ -2,14 +2,22 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using System.Drawing.Text;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace QuickFPS
 {
+    /// <summary>One of the numbers shown.</summary>
+    internal readonly struct Part
+    {
+        public readonly string Text;
+        public readonly Color Color;
+        public Part(string text, Color color) { Text = text; Color = color; }
+    }
+
     /// <summary>
-    /// The number on top of the game: an ordinary transparent Windows window that never takes the focus and lets
-    /// clicks through. Its title is the number, which is what the automatic tests read.
+    /// The numbers on top of the game: an ordinary transparent Windows window that never takes the focus and lets
+    /// clicks through. Its title is the numbers, which is what the automatic tests read.
     /// </summary>
     internal sealed class Overlay : NativeWindow, IDisposable
     {
@@ -29,13 +37,14 @@ namespace QuickFPS
             });
         }
 
-        public void Show(string text, Rectangle area, float scale, Settings settings)
+        public void Show(Part[] parts, Rectangle area, float scale, Settings settings)
         {
+            string text = string.Join(" ", parts.Select(p => p.Text));
             // Redrawn only when something has changed.
-            string wanted = string.Join("|", text, area, scale, settings.Size, settings.Color.ToArgb(), settings.Corner);
+            string wanted = string.Join("|", text, area, scale, settings.Size, string.Join(",", parts.Select(p => p.Color.ToArgb())), settings.Corner);
             if (wanted != _drawn)
             {
-                using (var picture = Render(text, settings.Size * scale, settings.Color))
+                using (var picture = Render(parts, settings.Size * scale))
                 {
                     Draw(picture, Place(picture.Size, area, (int)Math.Round(6 * scale), settings.Corner));
                 }
@@ -67,32 +76,50 @@ namespace QuickFPS
                 top ? area.Top + margin : area.Bottom - margin - size.Height);
         }
 
-        /// <summary>The number with a thin dark outline, readable on snow as well as at night.</summary>
-        internal static Bitmap Render(string text, float height, Color color)
+        /// <summary>The numbers with a thin dark outline, readable on snow as well as at night.</summary>
+        internal static Bitmap Render(Part[] parts, float height)
         {
-            using (var family = new FontFamily("Segoe UI"))
-            using (var path = new GraphicsPath())
+            float outline = Math.Max(2f, height / 6f), gap = height * 0.8f;
+            var paths = parts.Select(p => new GraphicsPath()).ToArray();
+            try
             {
-                path.AddString(text, family, (int)FontStyle.Bold, height * 1.4f, PointF.Empty, StringFormat.GenericTypographic); // digits are 0.7 em high
-                float outline = Math.Max(2f, height / 6f);
-                var bounds = path.GetBounds();
+                float right = outline / 2 + 1;
+                using (var family = new FontFamily("Segoe UI"))
+                    for (int i = 0; i < parts.Length; i++)
+                    {
+                        paths[i].AddString(parts[i].Text, family, (int)FontStyle.Bold, height * 1.4f, PointF.Empty, StringFormat.GenericTypographic); // digits are 0.7 em high
+                        var bounds = paths[i].GetBounds();
+                        using (var move = new Matrix())
+                        {
+                            move.Translate(right + (i == 0 ? 0 : gap) - bounds.X, 0);
+                            paths[i].Transform(move);
+                        }
+                        right += (i == 0 ? 0 : gap) + bounds.Width;
+                    }
+                // All on the same line: moved up together.
+                float top = paths.Min(p => p.GetBounds().Top);
                 using (var move = new Matrix())
                 {
-                    move.Translate(outline / 2 + 1 - bounds.X, outline / 2 + 1 - bounds.Y);
-                    path.Transform(move);
+                    move.Translate(0, outline / 2 + 1 - top);
+                    foreach (var path in paths) path.Transform(move);
                 }
-                var picture = new Bitmap((int)Math.Ceiling(bounds.Width + outline) + 2, (int)Math.Ceiling(bounds.Height + outline) + 2, PixelFormat.Format32bppPArgb);
+                float bottom = paths.Max(p => p.GetBounds().Bottom);
+
+                var picture = new Bitmap((int)Math.Ceiling(right + outline / 2) + 1, (int)Math.Ceiling(bottom + outline / 2) + 1, PixelFormat.Format32bppPArgb);
                 using (var g = Graphics.FromImage(picture))
                 using (var pen = new Pen(Color.FromArgb(150, 0, 0, 0), outline) { LineJoin = LineJoin.Round })
-                using (var brush = new SolidBrush(color))
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                    g.DrawPath(pen, path);
-                    g.FillPath(brush, path);
+                    for (int i = 0; i < parts.Length; i++)
+                    {
+                        g.DrawPath(pen, paths[i]);
+                        using (var brush = new SolidBrush(parts[i].Color)) g.FillPath(brush, paths[i]);
+                    }
                 }
                 return picture;
             }
+            finally { foreach (var path in paths) path.Dispose(); }
         }
 
         private void Draw(Bitmap picture, Point position)

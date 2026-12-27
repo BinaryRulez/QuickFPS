@@ -9,7 +9,8 @@ Affiche le nombre d'images par seconde (FPS) dans tous tes jeux Windows, en peti
 - **Mettre en pause** : plus rien n'est affiché ni mesuré. La pause ne survit pas à un redémarrage.
 - **Taille** : petite, moyenne, grande, très grande.
 - **Emplacement** : en haut ou en bas, à gauche, au centre ou à droite.
-- **Couleur** : six couleurs, ou celle de ton choix.
+- **Couleur des FPS** : six couleurs, ou celle de ton choix.
+- **Afficher les températures CPU et GPU** : ajoute deux nombres après les FPS, d'abord le processeur, puis la carte graphique. Chacun a sa couleur.
 - **Afficher dans …** : ajoute le dernier programme utilisé s'il n'a pas été reconnu comme un jeu, ou le retire.
 
 Hors d'un jeu, chaque réglage est montré 3 secondes sur le bureau.
@@ -31,6 +32,8 @@ Pour le retirer : Paramètres > Applications > Applications installées.
 - **Plein écran exclusif** : quelques jeux, surtout anciens, prennent seuls le contrôle de l'écran, et aucune fenêtre ne peut passer devant. Choisir « plein écran fenêtré » ou « sans bordure » dans le jeu.
 - **Génération d'images** : les images ajoutées par le jeu (DLSS, FSR) peuvent être comptées, celles ajoutées par le pilote (AFMF, Smooth Motion) non.
 - Comme tout affichage par-dessus un jeu, il peut empêcher Windows d'envoyer l'image directement à l'écran, ce qui ajoute un léger délai sur certains PC.
+
+- **Températures** : processeur et carte graphique sur les PC de jeu Lenovo (Legion, LOQ, IdeaPad Gaming) ; ailleurs, carte graphique NVIDIA seulement. Un nombre illisible n'est pas affiché.
 
 ## Fonctionnement
 

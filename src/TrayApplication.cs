@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
@@ -18,6 +19,7 @@ namespace QuickFPS
         private readonly Settings _settings = Settings.Load();
         private readonly FrameCounter _counter = new FrameCounter();
         private readonly Overlay _overlay = new Overlay();
+        private readonly Temperatures _temperatures = new Temperatures();
         private readonly MessageWindow _messages = new MessageWindow();
         private readonly Icon _active = LoadIcon("active.ico"), _paused = LoadIcon("paused.ico");
         private readonly ContextMenuStrip _menu = new ContextMenuStrip();
@@ -79,10 +81,24 @@ namespace QuickFPS
             }
 
             if (_isPreviewing && clock - _previewUntil >= 0) _isPreviewing = false;
-            if (_game != null) _overlay.Show(Math.Round(_rate).ToString(CultureInfo.InvariantCulture), _game.Client, _game.Scale, _settings);
+            if (_game != null) _overlay.Show(Parts(_rate, false), _game.Client, _game.Scale, _settings);
             else if (_isPreviewing) ShowPreview();
             else _overlay.Hide();
             ShowState();
+        }
+
+        /// <param name="isPreview">With made-up temperatures when the real ones are not known (yet).</param>
+        private Part[] Parts(double rate, bool isPreview)
+        {
+            var parts = new List<Part> { new Part(Math.Round(rate).ToString(CultureInfo.InvariantCulture), _settings.Color) };
+            if (_settings.ShowTemperatures)
+            {
+                _temperatures.Need();
+                int? cpu = _temperatures.Cpu ?? (isPreview ? 75 : (int?)null), gpu = _temperatures.Gpu ?? (isPreview ? 60 : (int?)null);
+                if (cpu.HasValue) parts.Add(new Part(cpu + "°", _settings.CpuColor));
+                if (gpu.HasValue) parts.Add(new Part(gpu + "°", _settings.GpuColor));
+            }
+            return parts.ToArray();
         }
 
         private void Look(long now)
@@ -176,15 +192,19 @@ namespace QuickFPS
             _menu.Items.Add(SubMenu(T("Emplacement", "Position"),
                 corners.Select((name, i) => Item(name, (int)_settings.Corner == i, () => Change(() => _settings.Corner = (Corner)i)))));
 
-            var colors = new[]
+            _menu.Items.Add(ColorMenu(T("Couleur des FPS", "FPS colour"), _settings.Color, c => _settings.Color = c));
+            _menu.Items.Add(new ToolStripSeparator());
+            _menu.Items.Add(Item(T("Afficher les températures CPU et GPU", "Show CPU and GPU temperatures"), _settings.ShowTemperatures,
+                () => Change(() => _settings.ShowTemperatures = !_settings.ShowTemperatures)));
+            foreach (var menu in new[]
             {
-                (T("Blanc", "White"), Color.White), (T("Vert", "Green"), Color.FromArgb(118, 230, 60)), (T("Jaune", "Yellow"), Color.FromArgb(255, 222, 60)),
-                (T("Orange", "Orange"), Color.FromArgb(255, 150, 40)), (T("Rouge", "Red"), Color.FromArgb(255, 80, 70)), (T("Bleu", "Blue"), Color.FromArgb(90, 190, 255)),
-            };
-            bool isCustom = colors.All(c => c.Item2.ToArgb() != _settings.Color.ToArgb());
-            _menu.Items.Add(SubMenu(T("Couleur", "Colour"),
-                colors.Select(c => Item(Swatch(c.Item2), c.Item1, c.Item2.ToArgb() == _settings.Color.ToArgb(), () => Change(() => _settings.Color = c.Item2)))
-                    .Concat(new[] { Item(isCustom ? Swatch(_settings.Color) : null, T("Autre…", "Other…"), isCustom, ChooseColor) })));
+                ColorMenu(T("Couleur CPU", "CPU colour"), _settings.CpuColor, c => _settings.CpuColor = c),
+                ColorMenu(T("Couleur GPU", "GPU colour"), _settings.GpuColor, c => _settings.GpuColor = c),
+            })
+            {
+                menu.Enabled = _settings.ShowTemperatures;
+                _menu.Items.Add(menu);
+            }
 
             if (_lastProgram != null)
             {
@@ -216,13 +236,26 @@ namespace QuickFPS
         private static ToolStripMenuItem Item(Image image, string text, bool isChecked, Action action) =>
             new ToolStripMenuItem(text, image, (s, e) => action()) { Checked = isChecked };
 
-        private static ToolStripMenuItem SubMenu(string text, System.Collections.Generic.IEnumerable<ToolStripMenuItem> items)
+        private static ToolStripMenuItem SubMenu(string text, IEnumerable<ToolStripMenuItem> items)
         {
             var menu = new ToolStripMenuItem(text);
             menu.DropDownItems.AddRange(items.ToArray<ToolStripItem>());
             // The coloured squares and the ticks each keep their own column.
             if (menu.DropDownItems.Cast<ToolStripItem>().Any(i => i.Image != null)) ((ToolStripDropDownMenu)menu.DropDown).ShowCheckMargin = true;
             return menu;
+        }
+
+        private ToolStripMenuItem ColorMenu(string text, Color current, Action<Color> set)
+        {
+            var colors = new[]
+            {
+                (T("Blanc", "White"), Color.White), (T("Vert", "Green"), Color.FromArgb(118, 230, 60)), (T("Jaune", "Yellow"), Color.FromArgb(255, 222, 60)),
+                (T("Orange", "Orange"), Color.FromArgb(255, 150, 40)), (T("Rouge", "Red"), Color.FromArgb(255, 80, 70)), (T("Bleu", "Blue"), Color.FromArgb(90, 190, 255)),
+            };
+            bool isCustom = colors.All(c => c.Item2.ToArgb() != current.ToArgb());
+            return SubMenu(text,
+                colors.Select(c => Item(Swatch(c.Item2), c.Item1, c.Item2.ToArgb() == current.ToArgb(), () => Change(() => set(c.Item2))))
+                    .Concat(new[] { Item(isCustom ? Swatch(current) : null, T("Autre…", "Other…"), isCustom, () => ChooseColor(current, set)) }));
         }
 
         private static Bitmap Swatch(Color color)
@@ -253,13 +286,13 @@ namespace QuickFPS
         private void ShowPreview()
         {
             var screen = Screen.PrimaryScreen.Bounds;
-            _overlay.Show("144", screen, Foreground.ScaleOf(Native.MonitorFromPoint(screen.Location, 1)), _settings);
+            _overlay.Show(Parts(144, true), screen, Foreground.ScaleOf(Native.MonitorFromPoint(screen.Location, 1)), _settings);
         }
 
-        private void ChooseColor()
+        private void ChooseColor(Color current, Action<Color> set)
         {
-            using (var dialog = new ColorDialog { Color = _settings.Color, FullOpen = true })
-                if (dialog.ShowDialog() == DialogResult.OK) Change(() => _settings.Color = Color.FromArgb(255, dialog.Color));
+            using (var dialog = new ColorDialog { Color = current, FullOpen = true })
+                if (dialog.ShowDialog() == DialogResult.OK) Change(() => set(Color.FromArgb(255, dialog.Color)));
         }
 
         // ------------------------------------------------------------------ updates
@@ -316,6 +349,7 @@ namespace QuickFPS
             {
                 _timer.Dispose();
                 _session?.Dispose();
+                _temperatures.Dispose();
                 _overlay.Dispose();
                 _messages.Dispose();
                 _tray.Dispose();
