@@ -25,6 +25,9 @@ namespace QuickFPS
         /// <summary>Programs for which the user has decided: true = always show, false = never.</summary>
         public readonly Dictionary<string, bool> Choices = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>Programs whose full screen window must be left alone: see FullScreenWindow.</summary>
+        public readonly HashSet<string> Untouched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         public static Settings Load()
         {
             var settings = new Settings();
@@ -41,6 +44,7 @@ namespace QuickFPS
                 settings.AutoUpdate = !(key.GetValue("AutoUpdate") is int update) || update != 0;
                 foreach (string name in key.GetValue("Shown") as string[] ?? new string[0]) settings.Choices[name] = true;
                 foreach (string name in key.GetValue("Hidden") as string[] ?? new string[0]) settings.Choices[name] = false;
+                settings.Untouched.UnionWith(key.GetValue("Untouched") as string[] ?? new string[0]);
             }
             return settings;
         }
@@ -62,6 +66,7 @@ namespace QuickFPS
                 key.SetValue("AutoUpdate", AutoUpdate ? 1 : 0);
                 key.SetValue("Shown", Choices.Where(c => c.Value).Select(c => c.Key).ToArray(), RegistryValueKind.MultiString);
                 key.SetValue("Hidden", Choices.Where(c => !c.Value).Select(c => c.Key).ToArray(), RegistryValueKind.MultiString);
+                key.SetValue("Untouched", Untouched.ToArray(), RegistryValueKind.MultiString);
             }
         }
     }

@@ -20,6 +20,8 @@ namespace QuickFPS
         private readonly FrameCounter _counter = new FrameCounter();
         private readonly Overlay _overlay = new Overlay();
         private readonly Temperatures _temperatures = new Temperatures();
+        private readonly FullScreenWindow _fullScreen = new FullScreenWindow();
+        private readonly Diagnostic _diagnostic = new Diagnostic();
         private readonly MessageWindow _messages = new MessageWindow();
         private readonly Icon _active = LoadIcon("active.ico"), _paused = LoadIcon("paused.ico");
         private readonly ContextMenuStrip _menu = new ContextMenuStrip();
@@ -35,6 +37,7 @@ namespace QuickFPS
         private double _rate;
         private string _lastProgram;        // last one seen that shows images, for the "show in" menu
         private bool _lastProgramShown;
+        private bool _canForce;             // whether that program may be hiding the number
         private int _previewUntil;
         private bool _isPreviewing;
         private Version _newVersion;
@@ -105,11 +108,19 @@ namespace QuickFPS
         {
             var front = Foreground.Read();
             if (front == null) return;
-            double rate = _counter.Read(front.Process, now);
+            double rate = _counter.Read(front.Process, now, out bool isDirectX);
+            bool isKnown = WindowsGames.Contains(front.Path);
             bool? choice = _settings.Choices.TryGetValue(front.Name, out bool shown) ? shown : (bool?)null;
-            bool isGame = GameRules.IsGame(front.Path, front.FullScreen, rate, WindowsGames.Contains(front.Path), choice, front.Process == _gameProcess);
-            if (rate > 0 && (isGame || choice != null || !GameRules.IsNeverAGame(front.Path)))
+            bool isGame = GameRules.IsGame(front.Path, front.FullScreen, rate, isKnown, choice, front.Process == _gameProcess);
+            if (!_settings.Untouched.Contains(front.Name) && (isGame || (choice != false && !GameRules.IsNeverAGame(front.Path) && (isKnown || GameRules.IsInLibrary(front.Path)))))
+                _fullScreen.Watch(front, rate, isDirectX);
+            _diagnostic.Add(front, rate, isDirectX, isGame, _counter.Read(Diagnostic.WindowsCompositor, now));
+
+            // A game that hides everything may not be counted either: offered all the same.
+            bool isActive = rate > 0 || isKnown || GameRules.IsInLibrary(front.Path);
+            if (isActive && (isGame || choice != null || !GameRules.IsNeverAGame(front.Path)))
             {
+                _canForce = front.FullScreen && !isDirectX;
                 _lastProgram = front.Name;
                 _lastProgramShown = isGame;
             }
@@ -216,6 +227,20 @@ namespace QuickFPS
                     _settings.Choices[program] = _lastProgramShown = !shown;
                     _settings.Save();
                 }));
+                if (_canForce)
+                {
+                    bool isForced = !_settings.Untouched.Contains(program);
+                    _menu.Items.Add(Item(T("Passer devant le plein écran de ", "Stay in front of full screen ") + program, isForced, () =>
+                    {
+                        if (isForced)
+                        {
+                            _settings.Untouched.Add(program);
+                            _fullScreen.Restore();
+                        }
+                        else _settings.Untouched.Remove(program);
+                        _settings.Save();
+                    }));
+                }
             }
 
             _menu.Items.Add(new ToolStripSeparator());
@@ -223,6 +248,11 @@ namespace QuickFPS
                 ? Item(T("Installer la version ", "Install version ") + _newVersion, false, InstallUpdate)
                 : Item(T("Rechercher une mise à jour", "Check for updates"), false, () => CheckForUpdate(true)));
             _menu.Items.Add(Item(T("La rechercher chaque jour", "Check every day"), _settings.AutoUpdate, () => { _settings.AutoUpdate = !_settings.AutoUpdate; _settings.Save(); }));
+            _menu.Items.Add(Item(T("Copier un diagnostic", "Copy a diagnosis"), false, () =>
+            {
+                Clipboard.SetText(_diagnostic.ToString());
+                Notify("QuickFPS", T("Diagnostic copié : colle-le dans ton message.", "Diagnosis copied: paste it in your message."));
+            }));
             _menu.Items.Add(SubMenu("Language / Langue", new[] { ("auto", T("Automatique", "Automatic")), ("fr", "Français"), ("en", "English") }
                 .Select(l => Item(l.Item2, _settings.Language == l.Item1, () => { _settings.Language = l.Item1; _settings.Save(); Use(l.Item1); ShowState(); }))));
             _menu.Items.Add(Item("QuickFPS " + Updater.Current + T(" sur GitHub", " on GitHub"), false, () =>

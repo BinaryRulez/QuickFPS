@@ -29,6 +29,7 @@ Pour le retirer : Paramètres > Applications > Applications installées.
 
 ## Limites
 
+- **Jeux OpenGL et Vulkan** : le pilote graphique donne parfois tout l'écran au jeu, même en « sans bordure », et cache le nombre. QuickFPS agrandit alors la fenêtre du jeu de 2 pixels, hors de l'écran. Si un jeu le supporte mal, décocher « Passer devant le plein écran de … ». Si le nombre reste caché, « Copier un diagnostic » donne de quoi le signaler.
 - **Plein écran exclusif** : quelques jeux, surtout anciens, prennent seuls le contrôle de l'écran, et aucune fenêtre ne peut passer devant. Choisir « plein écran fenêtré » ou « sans bordure » dans le jeu.
 - **Génération d'images** : les images ajoutées par le jeu (DLSS, FSR) peuvent être comptées, celles ajoutées par le pilote (AFMF, Smooth Motion) non.
 - Comme tout affichage par-dessus un jeu, il peut empêcher Windows d'envoyer l'image directement à l'écran, ce qui ajoute un léger délai sur certains PC.

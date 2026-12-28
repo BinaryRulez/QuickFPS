@@ -27,6 +27,7 @@ counter = new FrameCounter();
 Play(counter, 1, true, 0, 90, 3);
 Play(counter, 1, false, 10, 5, 3);
 Check("Vulkan game: kernel count", Near(counter.Read(1, Start + 3 * Second), 90));
+Check("which path was used", counter.Read(1, Start + 3 * Second, out bool viaDirectX) > 0 && !viaDirectX);
 counter.Prune(Start + 10 * Second);
 Check("forgotten", counter.Read(1, Start + 3 * Second) == 0);
 

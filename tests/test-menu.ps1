@@ -76,6 +76,45 @@ try {
     Stop-Process $process
     Wait 1
 
+    # An OpenGL game that covers the screen, in a Steam folder
+    Add-Type 'using System; using System.Runtime.InteropServices; public static class Win { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, R_, B; } [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out R r); public static int Height(IntPtr w) { R r; GetWindowRect(w, out r); return r.B - r.T; } }'
+    $steam = "$env:TEMP\steamapps\common\OldGame"
+    New-Item -ItemType Directory -Force $steam | Out-Null
+    Copy-Item $Game "$steam\OldGame.exe"
+    $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
+    $process = Start-Process "$steam\OldGame.exe" '60 opengl' -PassThru
+    Wait 3
+    $process.Refresh()
+    $window = $process.MainWindowHandle
+    Assert ([Win]::Height($window) -eq $screen) 'the OpenGL game covers the screen'
+    Wait 15
+    Assert ([Win]::Height($window) -eq $screen + 2) 'enlarged by itself'
+    $type.GetMethod('FillMenu', $private).Invoke($app, $null) | Out-Null
+    $menu.Show(300, 60); Wait 0.5; Save-Screen 'force.png'; $menu.Close()
+    Click 'Stay in front of full screen OldGame.exe'
+    Wait 1.5
+    Assert ([Win]::Height($window) -eq $screen) 'restored on request'
+    Click 'Stay in front of full screen OldGame.exe'
+    Wait 3
+    Assert ([Win]::Height($window) -eq $screen + 2) 'enlarged again on request'
+    Click 'Copy a diagnosis'
+    $text = [Windows.Forms.Clipboard]::GetText()
+    Write-Host $text
+    Assert ($text -match 'OldGame.exe') 'diagnosis copied'
+    Stop-Process $process
+
+    # A DirectX game is never touched
+    Copy-Item $Game "$steam\NewGame.exe"
+    $process = Start-Process "$steam\NewGame.exe" '60' -PassThru
+    Wait 18
+    $process.Refresh()
+    $type.GetMethod('FillMenu', $private).Invoke($app, $null) | Out-Null
+    Assert (($menu.Items | ForEach-Object Text) -contains 'Show in NewGame.exe' -and -not ($menu.Items | Where-Object Text -like 'Stay in front*')) 'not offered for a DirectX game'
+    Assert ([Win]::Height($process.MainWindowHandle) -eq $screen) 'DirectX game untouched'
+    Assert (Read-Overlay) 'and the number is shown on it'
+    Stop-Process $process
+    Wait 1
+
     foreach ($language in 'Fran*', 'English') {
         Click "Language / Langue > $language"
         $menu.Show(300, 60)
@@ -88,7 +127,7 @@ try {
 catch { Save-Screen 'failure.png'; throw }
 finally {
     $app.Dispose()
-    Get-Process TestGame -ErrorAction SilentlyContinue | Stop-Process
+    Get-Process TestGame, OldGame, NewGame -ErrorAction SilentlyContinue | Stop-Process
     Remove-Item $key -ErrorAction SilentlyContinue
 }
 exit 0

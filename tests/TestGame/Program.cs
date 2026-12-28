@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 /// <summary>
 /// A stand-in for a game: shows real Direct3D 11 images (drawn by the processor) at a known rate.
-/// TestGame.exe RATE [window]
+/// TestGame.exe RATE [window] [opengl]
 /// </summary>
 internal static unsafe class Program
 {
@@ -30,14 +30,59 @@ internal static unsafe class Program
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr window);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PixelFormat
+    {
+        public ushort Size, Version;
+        public uint Flags;
+        public byte Type, ColorBits;
+        public fixed byte Rest[30];
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
+    [DllImport("gdi32.dll")] private static extern int ChoosePixelFormat(IntPtr dc, ref PixelFormat format);
+    [DllImport("gdi32.dll")] private static extern bool SetPixelFormat(IntPtr dc, int index, ref PixelFormat format);
+    [DllImport("gdi32.dll")] private static extern bool SwapBuffers(IntPtr dc);
+    [DllImport("opengl32.dll")] private static extern IntPtr wglCreateContext(IntPtr dc);
+    [DllImport("opengl32.dll")] private static extern bool wglMakeCurrent(IntPtr dc, IntPtr context);
+    [DllImport("opengl32.dll")] private static extern void glClear(uint mask);
+
+    /// <summary>Returns what shows one image.</summary>
+    private static Action StartOpenGl(IntPtr window)
+    {
+        wglMakeCurrent(IntPtr.Zero, IntPtr.Zero); // OpenGL must be loaded before the pixel format is chosen
+        IntPtr dc = GetDC(window);
+        var format = new PixelFormat { Size = 40, Version = 1, Flags = 0x25, ColorBits = 32 }; // window, OpenGL, double buffer
+        SetPixelFormat(dc, ChoosePixelFormat(dc, ref format), ref format);
+        if (!wglMakeCurrent(dc, wglCreateContext(dc))) throw new InvalidOperationException("OpenGL does not start");
+        return () => { glClear(0x4000); SwapBuffers(dc); };
+    }
+
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int Present(IntPtr chain, uint interval, uint flags);
+
+    private static Action StartDirect3D(IntPtr window)
+    {
+        var description = new SwapChainDescription
+        {
+            Format = 28, Samples = 1, Usage = 0x20, Buffers = 2, Window = window, Windowed = 1, SwapEffect = 4, // flip, as in recent games
+        };
+        const int Warp = 5;
+        Marshal.ThrowExceptionForHR(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, Warp, IntPtr.Zero, 0, IntPtr.Zero, 0, 7, ref description,
+            out var chain, out _, out _, out _));
+        var present = Marshal.GetDelegateForFunctionPointer<Present>((*(IntPtr**)chain)[8]);
+        return () =>
+        {
+            present(chain, 0, 1); // only a test: must not be counted
+            present(chain, 0, 0);
+        };
+    }
 
     [STAThread]
     private static void Main(string[] args)
     {
         double rate = double.Parse(args[0]);
-        bool isWindow = args.Length > 1 && args[1] == "window";
+        bool isWindow = Array.IndexOf(args, "window") > 0;
         var screen = Screen.PrimaryScreen.Bounds;
         using (var form = new Form
         {
@@ -50,21 +95,13 @@ internal static unsafe class Program
             form.Show();
             form.Activate();
             SetForegroundWindow(form.Handle);
-            var description = new SwapChainDescription
-            {
-                Format = 28, Samples = 1, Usage = 0x20, Buffers = 2, Window = form.Handle, Windowed = 1, SwapEffect = 4, // flip, as in recent games
-            };
-            const int Warp = 5;
-            Marshal.ThrowExceptionForHR(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, Warp, IntPtr.Zero, 0, IntPtr.Zero, 0, 7, ref description,
-                out var chain, out _, out _, out _));
-            var present = Marshal.GetDelegateForFunctionPointer<Present>((*(IntPtr**)chain)[8]);
+            var show = Array.IndexOf(args, "opengl") > 0 ? StartOpenGl(form.Handle) : StartDirect3D(form.Handle);
             timeBeginPeriod(1);
             var clock = Stopwatch.StartNew();
             for (long frame = 0; !form.IsDisposed && clock.Elapsed.TotalMinutes < 5; frame++)
             {
                 Application.DoEvents();
-                present(chain, 0, 1); // only a test: must not be counted
-                present(chain, 0, 0);
+                show();
                 while (clock.Elapsed.TotalSeconds < frame / rate) Thread.Sleep(1);
             }
         }

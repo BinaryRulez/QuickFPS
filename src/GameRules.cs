@@ -31,6 +31,9 @@ namespace QuickFPS
             "Launcher", "LauncherPatcher", "SocialClubHelper", "wallpaper32", "wallpaper64",
         };
 
+        /// <summary>Installed by a game shop.</summary>
+        public static bool IsInLibrary(string path) => Libraries.Any(l => path.IndexOf(l, StringComparison.OrdinalIgnoreCase) >= 0);
+
         public static bool IsNeverAGame(string path) => NotGames.Contains(Path.GetFileNameWithoutExtension(path));
 
         /// <param name="choice">What the user has decided for this program, if anything.</param>
@@ -40,7 +43,7 @@ namespace QuickFPS
             if (rate <= 0) return false; // nothing to show
             if (choice.HasValue) return choice.Value;
             if (IsNeverAGame(path)) return false;
-            if (knownToWindows || Libraries.Any(l => path.IndexOf(l, StringComparison.OrdinalIgnoreCase) >= 0)) return true;
+            if (knownToWindows || IsInLibrary(path)) return true;
             if (wasGame) return true; // a game that slows down is still a game
             return fullScreen && rate >= MinimumRate;
         }

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.0] - 2026-12-28
+
+- Jeux OpenGL et Vulkan : le plein écran, même « sans bordure », ne devrait plus cacher le nombre. La fenêtre du jeu est agrandie de 2 pixels, hors de l'écran. Les jeux DirectX ne sont pas touchés.
+- « Passer devant le plein écran de … » pour désactiver cela dans un jeu.
+- « Copier un diagnostic », pour signaler un jeu où le nombre manque.
+
 ## [1.1.0] - 2026-12-27
 
 - Températures du processeur (CPU) et de la carte graphique (GPU) à côté des FPS : clic droit, « Afficher les températures CPU et GPU ».

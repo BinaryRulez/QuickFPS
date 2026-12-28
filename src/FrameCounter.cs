@@ -38,7 +38,10 @@ namespace QuickFPS
         }
 
         /// <returns>Images per second, 0 when the program shows nothing.</returns>
-        public double Read(int process, long now)
+        public double Read(int process, long now) => Read(process, now, out _);
+
+        /// <param name="isDirectX">False for Vulkan and OpenGL, or when nothing is shown.</param>
+        public double Read(int process, long now, out bool isDirectX)
         {
             double directX = 0, kernel = 0;
             lock (_frames)
@@ -53,7 +56,8 @@ namespace QuickFPS
             }
             // The kernel sees DirectX images too, sometimes twice on laptops with two graphics chips. Its count is only
             // for Vulkan and OpenGL games, which may still show a few DirectX images (a launcher, a video).
-            return kernel > directX * 4 ? kernel : directX;
+            isDirectX = directX > 0 && kernel <= directX * 4;
+            return isDirectX ? directX : kernel;
         }
 
         private static double Rate(Queue<long> times, long now)

@@ -12,7 +12,8 @@ namespace QuickFPS
         public IntPtr Window;
         public int Process;
         public string Path;
-        public Rectangle Client;   // inside of the window, on the screen
+        public Rectangle Client;   // inside of the window, the part on the screen
+        public Rectangle Outer, Screen;
         public bool FullScreen;
         public float Scale;        // display scaling: 1.5 for 150 %
 
@@ -49,19 +50,27 @@ namespace QuickFPS
             var origin = new Point(0, 0);
             Native.ClientToScreen(window, ref origin);
             IntPtr monitor = Native.MonitorFromWindow(window, 2);
-            var info = new Native.MonitorInfo { Size = 40 };
-            Native.GetMonitorInfo(monitor, ref info);
+            var screen = ScreenOf(window);
             const int Style = -16, Caption = 0xC00000;
             return new Foreground
             {
                 Window = window,
                 Process = process,
                 Path = path,
-                Client = new Rectangle(origin, new Size(client.Right, client.Bottom)),
-                FullScreen = outer.Left <= info.Screen.Left && outer.Top <= info.Screen.Top && outer.Right >= info.Screen.Right && outer.Bottom >= info.Screen.Bottom
+                Client = Rectangle.Intersect(new Rectangle(origin, new Size(client.Right, client.Bottom)), screen),
+                Outer = Rectangle.FromLTRB(outer.Left, outer.Top, outer.Right, outer.Bottom),
+                Screen = screen,
+                FullScreen = outer.Left <= screen.Left && outer.Top <= screen.Top && outer.Right >= screen.Right && outer.Bottom >= screen.Bottom
                     && (Native.GetWindowLong(window, Style) & Caption) != Caption,
                 Scale = ScaleOf(monitor),
             };
+        }
+
+        public static Rectangle ScreenOf(IntPtr window)
+        {
+            var info = new Native.MonitorInfo { Size = 40 };
+            Native.GetMonitorInfo(Native.MonitorFromWindow(window, 2), ref info);
+            return Rectangle.FromLTRB(info.Screen.Left, info.Screen.Top, info.Screen.Right, info.Screen.Bottom);
         }
 
         public static float ScaleOf(IntPtr monitor) => Native.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96f : 1;
