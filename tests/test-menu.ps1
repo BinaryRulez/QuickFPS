@@ -115,6 +115,30 @@ try {
     Stop-Process $process
     Wait 1
 
+    # Two games that stay on the screen while the user is in another window
+    $first = Start-Process "$steam\NewGame.exe" '60' -PassThru
+    Wait 3
+    $second = Start-Process "$steam\OldGame.exe" '30 window' -PassThru
+    Wait 3
+    $shown = @([OverlayReader]::Order() | Where-Object { $_ -like 'QuickFPS overlay ?*' })
+    Assert ($shown.Count -eq 2) "one number for each game ($($shown -join ', '))"
+    $form = New-Object Windows.Forms.Form -Property @{ Text = 'In front'; StartPosition = 'Manual'; Left = 60; Top = 60; Width = 300; Height = 250 }
+    $form.Show(); $form.Activate(); [OverlayReader]::SetForegroundWindow($form.Handle) | Out-Null
+    Wait 2
+    $order = [OverlayReader]::Order() | Where-Object { $_ -like 'QuickFPS overlay ?*' -or $_ -in 'In front', 'NewGame', 'OldGame' }
+    Write-Host "front to back: $($order -join ' | ')"
+    Save-Screen 'behind.png'
+    $kinds = ($order | ForEach-Object { if ($_ -like 'QuickFPS*') { 'number' } else { $_ } }) -join ' '
+    Assert ($kinds -eq 'In front number OldGame number NewGame') 'each number is just above its game, under the window in front'
+    $first.Refresh()
+    [OverlayReader]::ShowWindow($first.MainWindowHandle, 6) | Out-Null
+    Wait 1.5
+    Assert (@([OverlayReader]::Order() | Where-Object { $_ -like 'QuickFPS overlay ?*' }).Count -eq 1) 'no number for a minimised game'
+    $form.Dispose()
+    Stop-Process $first, $second
+    Wait 1.5
+    Assert (-not (Read-Overlay)) 'gone with the games'
+
     foreach ($language in 'Fran*', 'English') {
         Click "Language / Langue > $language"
         $menu.Show(300, 60)

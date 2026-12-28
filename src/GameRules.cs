@@ -40,11 +40,12 @@ namespace QuickFPS
         /// <param name="wasGame">Already recognised a moment ago.</param>
         public static bool IsGame(string path, bool fullScreen, double rate, bool knownToWindows, bool? choice, bool wasGame = false)
         {
-            if (rate <= 0) return false; // nothing to show
-            if (choice.HasValue) return choice.Value;
+            if (choice == false) return false;
+            if (wasGame) return true; // even slow or stopped, a game is still a game
+            if (rate <= 0) return false;
+            if (choice == true) return true;
             if (IsNeverAGame(path)) return false;
             if (knownToWindows || IsInLibrary(path)) return true;
-            if (wasGame) return true; // a game that slows down is still a game
             return fullScreen && rate >= MinimumRate;
         }
     }

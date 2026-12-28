@@ -28,16 +28,18 @@ namespace QuickFPS
 
         public Overlay()
         {
-            const int TopMost = 0x8, Transparent = 0x20, ToolWindow = 0x80, Layered = 0x80000, NoActivate = 0x8000000;
+            const int OnTop = 0x8, Transparent = 0x20, ToolWindow = 0x80, Layered = 0x80000, NoActivate = 0x8000000;
             CreateHandle(new CreateParams
             {
                 Caption = TitlePrefix,
                 Style = unchecked((int)0x80000000), // popup
-                ExStyle = TopMost | Transparent | ToolWindow | Layered | NoActivate,
+                ExStyle = OnTop | Transparent | ToolWindow | Layered | NoActivate,
             });
         }
 
-        public void Show(Part[] parts, Rectangle area, float scale, Settings settings)
+        /// <param name="behind">The game when another program is in front: the number then stays just above the game, under
+        /// the windows that cover it. Zero to be in front of everything.</param>
+        public void Show(Part[] parts, Rectangle area, float scale, Settings settings, IntPtr behind = default)
         {
             string text = string.Join(" ", parts.Select(p => p.Text));
             // Redrawn only when something has changed.
@@ -52,10 +54,44 @@ namespace QuickFPS
                 _drawn = wanted;
             }
             // Every time: a game that has just gone full screen puts itself on top.
-            const uint NoSize = 1, NoMove = 2, NoActivate = 0x10, ShowWindow = 0x40;
-            Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, NoSize | NoMove | NoActivate | ShowWindow);
+            if (behind == IntPtr.Zero) MoveAfter(TopMost);
+            else PutJustAbove(behind);
             _visible = true;
         }
+
+        private static readonly IntPtr TopMost = new IntPtr(-1), NotTopMost = new IntPtr(-2);
+
+        private void MoveAfter(IntPtr window)
+        {
+            const uint NoSize = 1, NoMove = 2, NoActivate = 0x10, ShowWindow = 0x40;
+            Native.SetWindowPos(Handle, window, 0, 0, 0, 0, NoSize | NoMove | NoActivate | ShowWindow);
+        }
+
+        private void PutJustAbove(IntPtr game)
+        {
+            const int Previous = 3;
+            if (IsTopMost(game)) { MoveAfter(TopMost); return; }
+
+            // The first visible window above the game.
+            IntPtr above = Native.GetWindow(game, Previous);
+            while (above != IntPtr.Zero && above != Handle && !Native.IsWindowVisible(above)) above = Native.GetWindow(above, Previous);
+            if (above == Handle && _visible && !IsTopMost(Handle)) return; // already there
+
+            if (IsTopMost(Handle) || above == Handle) MoveAfter(NotTopMost);
+            // Found again: the number itself has just moved.
+            above = Native.GetWindow(game, Previous);
+            if (above == Handle) return;
+            if (above != IntPtr.Zero && !IsTopMost(above)) MoveAfter(above);
+            else
+            {
+                // Nothing but "always on top" windows above the game: to the top of the ordinary ones. Windows only allows
+                // it to a program in the background by way of "always on top".
+                MoveAfter(TopMost);
+                MoveAfter(NotTopMost);
+            }
+        }
+
+        private static bool IsTopMost(IntPtr window) => (Native.GetWindowLong(window, -20) & 0x8) != 0;
 
         public void Hide()
         {

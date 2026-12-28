@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.0] - 2026-12-28
+
+- Le nombre reste sur le jeu quand tu passes à une autre fenêtre, tant que le jeu est visible. Il passe derrière les fenêtres posées devant le jeu, et disparaît avec un jeu réduit.
+- Plusieurs jeux à l'écran : chacun a son nombre.
+- Un jeu qui s'arrête un moment affiche 0 au lieu de perdre son nombre.
+
 ## [1.3.0] - 2026-12-28
 
 - Jeux OpenGL et Vulkan : le plein écran, même « sans bordure », ne devrait plus cacher le nombre. La fenêtre du jeu est agrandie de 2 pixels, hors de l'écran. Les jeux DirectX ne sont pas touchés.

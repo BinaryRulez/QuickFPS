@@ -18,7 +18,8 @@ namespace QuickFPS
 
         private readonly Settings _settings = Settings.Load();
         private readonly FrameCounter _counter = new FrameCounter();
-        private readonly Overlay _overlay = new Overlay();
+        private readonly Overlay _preview = new Overlay();
+        private readonly Dictionary<int, Overlay> _overlays = new Dictionary<int, Overlay>(); // one for each game
         private readonly Temperatures _temperatures = new Temperatures();
         private readonly FullScreenWindow _fullScreen = new FullScreenWindow();
         private readonly Diagnostic _diagnostic = new Diagnostic();
@@ -32,9 +33,11 @@ namespace QuickFPS
         private string _error;              // why the session could not start
         private int _retryAt;
         private bool _isPaused;
-        private Foreground _game;           // the one the number is shown on, null if none
-        private int _gameProcess;           // last program recognised as a game
+        private readonly HashSet<int> _games = new HashSet<int>(); // programs recognised as games
+        private ProgramWindow _game;        // the one in front, or else any other on the screen; null if none
         private double _rate;
+        private readonly Native.EventCallback _onFrontChanged; // kept here: Windows holds a pointer to it
+        private readonly IntPtr _frontHook;
         private string _lastProgram;        // last one seen that shows images, for the "show in" menu
         private bool _lastProgramShown;
         private bool _canForce;             // whether that program may be hiding the number
@@ -65,6 +68,10 @@ namespace QuickFPS
             _messages.QuitRequested += Exit;
             _timer.Tick += (s, e) => Tick();
             _timer.Start();
+            // At once when the user goes to another window: the number must not stay in front of it.
+            _onFrontChanged = (hook, code, window, item, child, thread, time) => Tick();
+            const uint FrontChanged = 3;
+            _frontHook = Native.SetWinEventHook(FrontChanged, FrontChanged, IntPtr.Zero, _onFrontChanged, 0, 0, 0);
             Tick();
         }
 
@@ -77,18 +84,25 @@ namespace QuickFPS
 
             if (!_isPaused && (_session == null || !_session.IsRunning) && clock - _retryAt >= 0) StartSession();
             _game = null;
+            var shown = new HashSet<int>();
             if (!_isPaused && _session != null)
             {
                 long now = DateTime.UtcNow.ToFileTimeUtc();
                 _counter.Prune(now);
-                Look(now);
+                var front = ProgramWindow.ReadFront();
+                if (front != null && LookAtFront(front, now)) Show(front, now, IntPtr.Zero, shown);
+                foreach (var other in OtherGames(front, now)) Show(other, now, other.Window, shown);
                 _session.Flush(); // for the next reading
+            }
+            foreach (int process in _overlays.Keys.Where(p => !shown.Contains(p)).ToList())
+            {
+                _overlays[process].Dispose();
+                _overlays.Remove(process);
             }
 
             if (_isPreviewing && clock - _previewUntil >= 0) _isPreviewing = false;
-            if (_game != null) _overlay.Show(Parts(_rate, false), _game.Client, _game.Scale, _settings);
-            else if (_isPreviewing) ShowPreview();
-            else _overlay.Hide();
+            if (_game == null && _isPreviewing) ShowPreview();
+            else _preview.Hide();
             ShowState();
         }
 
@@ -106,14 +120,40 @@ namespace QuickFPS
             return parts.ToArray();
         }
 
-        private void Look(long now)
+        private void Show(ProgramWindow game, long now, IntPtr behind, HashSet<int> shown)
         {
-            var front = Foreground.Read();
-            if (front == null) return;
+            double rate = _counter.Read(game.Process, now);
+            if (!_overlays.TryGetValue(game.Process, out var overlay)) _overlays[game.Process] = overlay = new Overlay();
+            overlay.Show(Parts(rate, false), game.Client, game.Scale, _settings, behind);
+            shown.Add(game.Process);
+            if (_game != null) return;
+            _game = game;
+            _rate = rate;
+        }
+
+        /// <summary>Games that stay visible while the user is in another window: beside it, behind it, on another screen.</summary>
+        private IEnumerable<ProgramWindow> OtherGames(ProgramWindow front, long now)
+        {
+            var processes = _counter.Processes();
+            processes.UnionWith(_games);
+            processes.Remove(front?.Process ?? 0);
+            foreach (var program in ProgramWindow.ReadAll(processes))
+            {
+                // Stricter than for the window in front: covering the screen proves nothing here (wallpapers, overlays).
+                if (GameRules.IsGame(program.Path, false, _counter.Read(program.Process, now), WindowsGames.Contains(program.Path), ChoiceFor(program), _games.Contains(program.Process)))
+                    yield return program;
+            }
+        }
+
+        private bool? ChoiceFor(ProgramWindow program) => _settings.Choices.TryGetValue(program.Name, out bool shown) ? shown : (bool?)null;
+
+        /// <returns>True when it is a game.</returns>
+        private bool LookAtFront(ProgramWindow front, long now)
+        {
             double rate = _counter.Read(front.Process, now, out bool isDirectX);
             bool isKnown = WindowsGames.Contains(front.Path);
-            bool? choice = _settings.Choices.TryGetValue(front.Name, out bool shown) ? shown : (bool?)null;
-            bool isGame = GameRules.IsGame(front.Path, front.FullScreen, rate, isKnown, choice, front.Process == _gameProcess);
+            bool? choice = ChoiceFor(front);
+            bool isGame = GameRules.IsGame(front.Path, front.FullScreen, rate, isKnown, choice, _games.Contains(front.Process));
             if (!_settings.Untouched.Contains(front.Name) && (isGame || (choice != false && !GameRules.IsNeverAGame(front.Path) && (isKnown || GameRules.IsInLibrary(front.Path)))))
                 _fullScreen.Watch(front, rate, isDirectX);
             _diagnostic.Add(front, rate, isDirectX, isGame, _counter.Read(Diagnostic.WindowsCompositor, now));
@@ -126,10 +166,8 @@ namespace QuickFPS
                 _lastProgram = front.Name;
                 _lastProgramShown = isGame;
             }
-            if (!isGame) return;
-            _game = front;
-            _gameProcess = front.Process;
-            _rate = rate;
+            if (isGame) _games.Add(front.Process);
+            return isGame;
         }
 
         private void StartSession()
@@ -157,6 +195,7 @@ namespace QuickFPS
                 _session?.Dispose();
                 _session = null;
                 _counter.Clear();
+                _games.Clear();
                 _isPreviewing = false;
             }
             _retryAt = Environment.TickCount;
@@ -316,7 +355,7 @@ namespace QuickFPS
         private void ShowPreview()
         {
             var screen = Screen.PrimaryScreen.Bounds;
-            _overlay.Show(Parts(144, true), screen, Foreground.ScaleOf(Native.MonitorFromPoint(screen.Location, 1)), _settings);
+            _preview.Show(Parts(144, true), screen, ProgramWindow.ScaleOf(Native.MonitorFromPoint(screen.Location, 1)), _settings);
         }
 
         private void ChooseColor(Color current, Action<Color> set)
@@ -350,7 +389,8 @@ namespace QuickFPS
         {
             _timer.Stop();
             _tray.Visible = false;
-            _overlay.Hide();
+            _preview.Hide();
+            foreach (var overlay in _overlays.Values) overlay.Hide();
             ExitThread();
         }
 
@@ -361,7 +401,9 @@ namespace QuickFPS
                 _timer.Dispose();
                 _session?.Dispose();
                 _temperatures.Dispose();
-                _overlay.Dispose();
+                Native.UnhookWinEvent(_frontHook);
+                _preview.Dispose();
+                foreach (var overlay in _overlays.Values) overlay.Dispose();
                 _messages.Dispose();
                 _tray.Dispose();
                 _updates.Dispose();

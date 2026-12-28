@@ -68,6 +68,17 @@ namespace QuickFPS
             return now - last > Silence || last <= first ? 0 : (times.Count - 1) * (double)Second / (last - first);
         }
 
+        /// <summary>The programs that show images.</summary>
+        public HashSet<int> Processes()
+        {
+            lock (_frames)
+            {
+                var processes = new HashSet<int>();
+                foreach (var source in _frames.Keys) processes.Add(source.Process);
+                return processes;
+            }
+        }
+
         /// <summary>Forgets the programs that no longer show anything.</summary>
         public void Prune(long now)
         {

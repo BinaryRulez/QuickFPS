@@ -6,8 +6,8 @@ using Microsoft.Win32;
 
 namespace QuickFPS
 {
-    /// <summary>The window the user is in, and the program it belongs to.</summary>
-    internal sealed class Foreground
+    /// <summary>A window on the screen, and the program it belongs to.</summary>
+    internal sealed class ProgramWindow
     {
         public IntPtr Window;
         public int Process;
@@ -19,18 +19,46 @@ namespace QuickFPS
 
         public string Name => System.IO.Path.GetFileName(Path);
 
-        private static int _lastProcess;
-        private static string _lastPath;
+        private static readonly Dictionary<int, string> Paths = new Dictionary<int, string>();
+        private static int _pathsSince;
 
-        /// <returns>Null when there is none, or when it is this program.</returns>
-        public static Foreground Read()
+        /// <summary>The window the user is in. Null when there is none, or when it is this program.</summary>
+        public static ProgramWindow ReadFront() => Read(Native.GetForegroundWindow());
+
+        /// <summary>The main window of each of these programs, unless it is minimised or on another virtual desktop.</summary>
+        public static List<ProgramWindow> ReadAll(ICollection<int> processes)
         {
-            IntPtr window = Native.GetForegroundWindow();
+            var found = new Dictionary<int, ProgramWindow>();
+            if (processes.Count == 0) return new List<ProgramWindow>();
+            Native.EnumWindows((window, _) =>
+            {
+                if (!Native.IsWindowVisible(window)) return true;
+                const int ExtendedStyle = -20, Transparent = 0x20, ToolWindow = 0x80;
+                if ((Native.GetWindowLong(window, ExtendedStyle) & (Transparent | ToolWindow)) != 0) return true; // an overlay, not a game
+                Native.GetWindowThreadProcessId(window, out int owner);
+                // Microsoft Store apps are inside a frame of another program: looked at more closely.
+                if (!processes.Contains(owner) && !IsFrame(PathOf(owner))) return true;
+                const int Cloaked = 14;
+                if (Native.DwmGetWindowAttribute(window, Cloaked, out int cloaked, 4) == 0 && cloaked != 0) return true;
+                var program = Read(window);
+                if (program == null || !processes.Contains(program.Process) || program.Client.IsEmpty) return true;
+                if (!found.TryGetValue(program.Process, out var other) || Area(program) > Area(other)) found[program.Process] = program;
+                return true;
+            }, IntPtr.Zero);
+            return new List<ProgramWindow>(found.Values);
+        }
+
+        private static long Area(ProgramWindow program) => (long)program.Client.Width * program.Client.Height;
+
+        private static bool IsFrame(string path) => path != null && path.EndsWith(@"\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
+
+        private static ProgramWindow Read(IntPtr window)
+        {
             if (window == IntPtr.Zero || Native.IsIconic(window)) return null;
             Native.GetWindowThreadProcessId(window, out int process);
             string path = PathOf(process);
             if (path == null) return null;
-            if (path.EndsWith(@"\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
+            if (IsFrame(path))
             {
                 // Microsoft Store apps live inside a frame that belongs to Windows.
                 int inner = 0;
@@ -52,7 +80,7 @@ namespace QuickFPS
             IntPtr monitor = Native.MonitorFromWindow(window, 2);
             var screen = ScreenOf(window);
             const int Style = -16, Caption = 0xC00000;
-            return new Foreground
+            return new ProgramWindow
             {
                 Window = window,
                 Process = process,
@@ -77,7 +105,13 @@ namespace QuickFPS
 
         private static string PathOf(int process)
         {
-            if (process == _lastProcess && _lastPath != null) return _lastPath;
+            // Kept for a minute only: Windows gives the numbers of closed programs to new ones.
+            if (Environment.TickCount - _pathsSince > 60000)
+            {
+                Paths.Clear();
+                _pathsSince = Environment.TickCount;
+            }
+            if (Paths.TryGetValue(process, out string known)) return known;
             // The least intrusive right there is: enough for the path, accepted by anti-cheat programs.
             IntPtr handle = Native.OpenProcess(0x1000, false, process);
             if (handle == IntPtr.Zero) return null;
@@ -86,8 +120,7 @@ namespace QuickFPS
                 var path = new StringBuilder(1024);
                 int length = path.Capacity;
                 if (!Native.QueryFullProcessImageName(handle, 0, path, ref length)) return null;
-                _lastProcess = process;
-                return _lastPath = path.ToString();
+                return Paths[process] = path.ToString();
             }
             finally { Native.CloseHandle(handle); }
         }

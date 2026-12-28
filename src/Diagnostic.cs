@@ -16,7 +16,7 @@ namespace QuickFPS
         /// <summary>The part of Windows that assembles the screen: it rests when a game has the whole screen for itself.</summary>
         public static readonly int WindowsCompositor = FindCompositor();
 
-        public void Add(Foreground front, double rate, bool isDirectX, bool isGame, double compositorRate)
+        public void Add(ProgramWindow front, double rate, bool isDirectX, bool isGame, double compositorRate)
         {
             string line = string.Format(CultureInfo.InvariantCulture, "{0} | {1} | window {2},{3} {4}x{5} | screen {6}x{7} | full screen {8} | scale {9}",
                 front.Name, isGame ? "shown" : "not shown", front.Outer.X, front.Outer.Y, front.Outer.Width, front.Outer.Height,

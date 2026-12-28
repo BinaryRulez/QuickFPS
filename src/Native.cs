@@ -45,6 +45,26 @@ namespace QuickFPS
         public static extern bool EnumChildWindows(IntPtr window, WindowCallback callback, IntPtr parameter);
 
         [DllImport("user32.dll")]
+        public static extern bool EnumWindows(WindowCallback callback, IntPtr parameter);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindowVisible(IntPtr window);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetWindow(IntPtr window, int relation);
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+
+        public delegate void EventCallback(IntPtr hook, uint code, IntPtr window, int item, int child, uint thread, uint time);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module, EventCallback callback, int process, int thread, uint flags);
+
+        [DllImport("user32.dll")]
+        public static extern bool UnhookWinEvent(IntPtr hook);
+
+        [DllImport("user32.dll")]
         public static extern bool GetWindowRect(IntPtr window, out Rect rectangle);
 
         [DllImport("user32.dll")]

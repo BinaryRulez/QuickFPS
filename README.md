@@ -1,6 +1,6 @@
 # QuickFPS
 
-Affiche le nombre d'images par seconde (FPS) dans tous tes jeux Windows, en petit dans un coin de l'écran. Il n'y a rien à lancer : le nombre apparaît avec le jeu et disparaît avec lui.
+Affiche le nombre d'images par seconde (FPS) dans tous tes jeux Windows, en petit dans un coin de l'écran. Il n'y a rien à lancer : le nombre apparaît avec le jeu et disparaît avec lui. Il reste sur le jeu quand tu passes à une autre fenêtre.
 
 **Clic droit** (ou gauche) sur l'icône verte près de l'horloge :
 
@@ -42,11 +42,11 @@ Windows signale lui-même chaque image affichée par un programme (Event Tracing
 
 **Rien n'est injecté dans le jeu** et sa mémoire n'est jamais lue. Le nombre est une simple fenêtre transparente posée devant. Aucun éditeur d'anti-triche ne garantit pour autant d'accepter un outil donné.
 
-Un programme est considéré comme un jeu s'il est au premier plan, s'il affiche des images, et s'il est :
+Un programme est considéré comme un jeu s'il affiche des images et s'il est :
 
 - installé par Steam, Epic, Xbox, GOG, Riot, EA, Ubisoft, Rockstar ou Battle.net,
 - ou reconnu comme jeu par Windows,
-- ou en plein écran à plus de 10 images par seconde, sauf les navigateurs, lecteurs vidéo et logiciels courants.
+- ou au premier plan, en plein écran, à plus de 10 images par seconde, sauf les navigateurs, lecteurs vidéo et logiciels courants.
 
 Windows réserve l'écoute de ces messages aux administrateurs : l'exe est donc installé dans `Program Files` et lancé par une tâche planifiée.
 

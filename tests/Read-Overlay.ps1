@@ -7,6 +7,19 @@ public static class OverlayReader {
     [DllImport("user32.dll")] static extern bool EnumWindows(Callback c, IntPtr p);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
+    // The visible windows from front to back, by title: the order in which they cover each other.
+    public static string[] Order() {
+        var all = new System.Collections.Generic.List<string>();
+        EnumWindows((w, p) => {
+            var s = new StringBuilder(200);
+            GetWindowText(w, s, 200);
+            if (s.Length > 0 && IsWindowVisible(w)) all.Add(s.ToString());
+            return true;
+        }, IntPtr.Zero);
+        return all.ToArray();
+    }
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr w, int command);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
     public static string Read() {
         string found = "";
         EnumWindows((w, p) => {

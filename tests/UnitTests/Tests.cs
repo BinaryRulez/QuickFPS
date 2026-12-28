@@ -42,6 +42,8 @@ Check("unknown program full screen", GameRules.IsGame(Other, true, 60, false, nu
 Check("unknown program in a window", !GameRules.IsGame(Other, false, 60, false, null));
 Check("known to Windows, in a window", GameRules.IsGame(Other, false, 60, true, null));
 Check("slide show", !GameRules.IsGame(Other, true, 2, false, null));
+Check("a game that stops for a while", GameRules.IsGame(Other, false, 0, false, null, true));
+Check("a game shop program without image", !GameRules.IsGame(Steam, true, 0, true, null));
 Check("a game that slows down", GameRules.IsGame(Other, true, 4, false, null, true));
 Check("video player full screen", !GameRules.IsGame(Vlc, true, 60, false, null));
 Check("the user decides", GameRules.IsGame(Vlc, false, 24, false, true) && !GameRules.IsGame(Steam, true, 60, true, false));

@@ -19,7 +19,7 @@ namespace QuickFPS
         private bool _isCounted;
 
         /// <summary>To be called at each reading of a game, with what is known of its images.</summary>
-        public void Watch(Foreground game, double rate, bool isDirectX)
+        public void Watch(ProgramWindow game, double rate, bool isDirectX)
         {
             if (isDirectX)
             {
@@ -38,7 +38,7 @@ namespace QuickFPS
             if (game.FullScreen && Environment.TickCount - _since >= (isCounted ? 2000 : 15000)) Enlarge(game);
         }
 
-        private void Enlarge(Foreground game)
+        private void Enlarge(ProgramWindow game)
         {
             if (game.Window != _window)
             {
@@ -56,7 +56,7 @@ namespace QuickFPS
         public void Restore()
         {
             if (_window == IntPtr.Zero || _attempts == 0) return;
-            var screen = Foreground.ScreenOf(_window);
+            var screen = ProgramWindow.ScreenOf(_window);
             Native.GetWindowRect(_window, out var now); // fails when the game is closed: nothing matches
             bool isOurs = now.Left == screen.Left && now.Top == screen.Top
                 && now.Right - screen.Right + (now.Bottom - screen.Bottom) == Extra && now.Right >= screen.Right && now.Bottom >= screen.Bottom;

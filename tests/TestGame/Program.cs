@@ -86,7 +86,7 @@ internal static unsafe class Program
         var screen = Screen.PrimaryScreen.Bounds;
         using (var form = new Form
         {
-            Text = "TestGame",
+            Text = System.IO.Path.GetFileNameWithoutExtension(Application.ExecutablePath),
             FormBorderStyle = isWindow ? FormBorderStyle.Sizable : FormBorderStyle.None,
             StartPosition = FormStartPosition.Manual,
             Bounds = isWindow ? new Rectangle(100, 100, 500, 400) : screen,
