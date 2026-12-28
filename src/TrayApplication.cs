@@ -6,8 +6,8 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows.Forms;
+using BinaryRulez;
 using static QuickFPS.Texts;
 
 namespace QuickFPS
@@ -40,23 +40,25 @@ namespace QuickFPS
         private bool _canForce;             // whether that program may be hiding the number
         private int _previewUntil;
         private bool _isPreviewing;
-        private Version _newVersion;
+        private readonly UpdateMenu _updates;
         private int _nextUpdateCheck = Environment.TickCount + 60000;
-        private bool _balloonIsUpdate;
 
         public TrayApplication()
         {
             Use(_settings.Language);
             Updater.CleanUp();
+            _updates = new UpdateMenu(_tray, "QuickFPS", Updater.Current, FindUpdate, () => French)
+            {
+                CanAnnounce = () => _game == null, // never on top of a game, unless the user has just asked
+            };
             _tray.ContextMenuStrip = _menu;
             _menu.Items.Add("…"); // an empty menu never opens
             _menu.Opening += (s, e) => { FillMenu(); e.Cancel = false; };
             _tray.MouseUp += (s, e) => { if (e.Button == MouseButtons.Left) OpenMenu(); };
-            _tray.BalloonTipClicked += (s, e) => { if (_balloonIsUpdate && _newVersion != null) InstallUpdate(); };
             ShowState();
             _tray.Visible = true;
 
-            _messages.ShowRequested += () => Notify(
+            _messages.ShowRequested += () => _updates.Notify(
                 T("QuickFPS est actif", "QuickFPS is running"),
                 T("Le nombre d'images par seconde s'affiche tout seul dans tes jeux. Clic droit sur l'icône pour les réglages.",
                   "The frame rate appears by itself in your games. Right-click the icon for settings."));
@@ -71,7 +73,7 @@ namespace QuickFPS
         private void Tick()
         {
             int clock = Environment.TickCount;
-            if (_settings.AutoUpdate && clock - _nextUpdateCheck > 0) CheckForUpdate(false);
+            if (_settings.AutoUpdate && clock - _nextUpdateCheck > 0) CheckForUpdate();
 
             if (!_isPaused && (_session == null || !_session.IsRunning) && clock - _retryAt >= 0) StartSession();
             _game = null;
@@ -244,14 +246,12 @@ namespace QuickFPS
             }
 
             _menu.Items.Add(new ToolStripSeparator());
-            _menu.Items.Add(_newVersion != null
-                ? Item(T("Installer la version ", "Install version ") + _newVersion, false, InstallUpdate)
-                : Item(T("Rechercher une mise à jour", "Check for updates"), false, () => CheckForUpdate(true)));
+            _updates.AddTo(_menu.Items);
             _menu.Items.Add(Item(T("La rechercher chaque jour", "Check every day"), _settings.AutoUpdate, () => { _settings.AutoUpdate = !_settings.AutoUpdate; _settings.Save(); }));
             _menu.Items.Add(Item(T("Copier un diagnostic", "Copy a diagnosis"), false, () =>
             {
                 Clipboard.SetText(_diagnostic.ToString());
-                Notify("QuickFPS", T("Diagnostic copié : colle-le dans ton message.", "Diagnosis copied: paste it in your message."));
+                _updates.Notify("QuickFPS", T("Diagnostic copié : colle-le dans ton message.", "Diagnosis copied: paste it in your message."));
             }));
             _menu.Items.Add(SubMenu("Language / Langue", new[] { ("auto", T("Automatique", "Automatic")), ("fr", "Français"), ("en", "English") }
                 .Select(l => Item(l.Item2, _settings.Language == l.Item1, () => { _settings.Language = l.Item1; _settings.Save(); Use(l.Item1); ShowState(); }))));
@@ -327,35 +327,16 @@ namespace QuickFPS
 
         // ------------------------------------------------------------------ updates
 
-        private async void CheckForUpdate(bool asked)
+        private async void CheckForUpdate()
         {
             _nextUpdateCheck = Environment.TickCount + 24 * 3600 * 1000;
-            try
-            {
-                var found = await Task.Run(() => Updater.Check());
-                bool isNews = found != null && found != _newVersion;
-                _newVersion = found;
-                if (found == null) { if (asked) Notify("QuickFPS " + Updater.Current, T("Tu as la dernière version.", "You have the latest version.")); }
-                // Never on top of a game, unless the user has just asked.
-                else if (asked || (isNews && _game == null))
-                    Notify(T("QuickFPS " + found + " est disponible", "QuickFPS " + found + " is available"), T("Clique ici pour l'installer.", "Click here to install it."), true);
-            }
-            catch (Exception ex) when (!asked) { Debug.WriteLine(ex); } // tomorrow
-            catch (Exception ex) { Notify(T("Recherche impossible", "Cannot check"), ex.Message); }
+            await _updates.Search(false);
         }
 
-        private async void InstallUpdate()
+        private static AppUpdate FindUpdate()
         {
-            var version = _newVersion;
-            Notify("QuickFPS " + version, T("Téléchargement…", "Downloading…"));
-            try { await Task.Run(() => Updater.Install(version)); } // it closes this copy, then starts itself
-            catch (Exception ex) { Notify(T("Mise à jour impossible", "Cannot update"), ex.Message); }
-        }
-
-        private void Notify(string title, string text, bool isUpdate = false)
-        {
-            _balloonIsUpdate = isUpdate;
-            _tray.ShowBalloonTip(6000, title, text, ToolTipIcon.Info);
+            var version = Updater.Check();
+            return version == null ? null : new AppUpdate(version, () => Updater.Install(version)); // it closes this copy, then starts itself
         }
 
         // ------------------------------------------------------------------
@@ -383,6 +364,7 @@ namespace QuickFPS
                 _overlay.Dispose();
                 _messages.Dispose();
                 _tray.Dispose();
+                _updates.Dispose();
                 _menu.Dispose();
                 _active.Dispose();
                 _paused.Dispose();
