@@ -125,7 +125,7 @@ try {
     # The window of the left click: the same settings
     $left = New-Object Windows.Forms.MouseEventArgs 'Left', 1, 0, 0, 0
     $tray = $type.GetField('_tray', $private).GetValue($app)
-    [Windows.Forms.NotifyIcon].GetMethod('OnMouseUp', $private).Invoke($tray, @($left)) | Out-Null
+    [Windows.Forms.NotifyIcon].GetMethod('OnMouseUp', $private).Invoke($tray, [object[]]@($left.PSObject.BaseObject)) | Out-Null
     Wait 1
     Assert (Get-Window).Visible 'a left click opens the window'
     Assert ((Find-Control 'Very large').IsChosen -and (Find-Control 'FPS colour : Green').IsChosen) 'it shows what was chosen in the menu'
@@ -141,7 +141,7 @@ try {
     Press 'GPU colour : White'
     $screen = Find-Control 'Position'
     $click = New-Object Windows.Forms.MouseEventArgs 'Left', 1, ([int]($screen.Width / 2)), 5, 0
-    [Windows.Forms.Control].GetMethod('OnMouseDown', $private).Invoke($screen, @($click)) | Out-Null
+    [Windows.Forms.Control].GetMethod('OnMouseDown', $private).Invoke($screen, [object[]]@($click.PSObject.BaseObject)) | Out-Null
     Press 'Check for updates every day'
     $saved = Get-ItemProperty $key
     Assert ($saved.Size -eq 16 -and $saved.Position -eq 'TopCenter' -and $saved.AutoUpdate -eq 1 -and $saved.ShowTemperatures -eq 0 -and $saved.Hidden -contains 'TestGame.exe') 'settings of the window are saved'
