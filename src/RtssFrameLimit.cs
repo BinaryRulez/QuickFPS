@@ -81,7 +81,13 @@ namespace QuickFPS
                     (archive.GetEntry(SetupExe) ?? throw new InvalidDataException(T("L'installateur est introuvable.", "The installer is missing."))).ExtractToFile(exe);
                 using (var setup = Process.Start(new ProcessStartInfo(exe, "/S") { UseShellExecute = false, WorkingDirectory = folder }))
                 {
-                    if (!setup.WaitForExit(5 * 60 * 1000)) throw new InvalidOperationException(T("Son installation ne se termine pas.", "Its installation does not end."));
+                    var clock = Stopwatch.StartNew();
+                    while (!setup.WaitForExit(100) | HideDirectXSetup())
+                        if (clock.Elapsed.TotalMinutes > 5)
+                        {
+                            if (setup.HasExited) break; // RTSS itself is installed
+                            throw new InvalidOperationException(T("Son installation ne se termine pas.", "Its installation does not end."));
+                        }
                     if (setup.ExitCode != 0) throw new InvalidOperationException(T("Son installation a échoué", "Its installation has failed") + " (code " + setup.ExitCode + ").");
                 }
             }
@@ -91,6 +97,26 @@ namespace QuickFPS
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { } // next time
             }
         });
+
+        /// <summary>
+        /// On a PC that lacks them, the setup of RTSS also starts the one of the old DirectX files, of Microsoft, which shows
+        /// its progress even when asked to be quiet. RTSS complains when it is started before the end of it.
+        /// </summary>
+        /// <returns>True while it runs.</returns>
+        private static bool HideDirectXSetup()
+        {
+            var found = Process.GetProcessesByName("dxwsetup").Concat(Process.GetProcessesByName("dxwebsetup")).ToArray();
+            var ids = found.Select(p => p.Id).ToArray();
+            foreach (var process in found) process.Dispose();
+            if (ids.Length == 0) return false;
+            Native.EnumWindows((window, parameter) =>
+            {
+                Native.GetWindowThreadProcessId(window, out int owner);
+                if (ids.Contains(owner) && Native.IsWindowVisible(window)) Native.ShowWindow(window, 0);
+                return true;
+            }, IntPtr.Zero);
+            return true;
+        }
 
         public int Read()
         {

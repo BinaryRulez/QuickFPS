@@ -46,8 +46,11 @@ try {
     Test-Fps '40 in a game that was already open, just after the installation' 38 42
     Test-State 'Held'
     Save-Screen 'limit-held.png'
+    (Get-Window).Activate()
+    Get-Process RTSS*, dxw* -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.Name) '$($_.MainWindowTitle)'" }
     Click 'Limite de FPS* > 60 FPS'
     Test-Fps '60 from the menu' 57 63
+    Save-Screen 'limit-60.png'
     Assert ((Find-Control 'Nombre de FPS').Value -eq 60 -and (Find 'Limite de FPS : 60 > 60 FPS').Checked) 'the window and the menu agree'
 
     $mutex = New-Object Threading.Mutex $false, 'Global\LenovoPowerSwitch.Optimising'

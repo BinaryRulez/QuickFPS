@@ -130,6 +130,7 @@ try {
     Assert (Get-Window).Visible 'a left click opens the window'
     Assert ((Find-Control 'Very large').IsChosen -and (Find-Control 'FPS colour : Green').IsChosen) 'it shows what was chosen in the menu'
     Save-Screen 'window-en.png'
+    function Get-Argb($r, $g, $b) { [uint32](0xFF000000L + $r * 65536 + $g * 256 + $b) } # as PowerShell reads the registry
     $process = Start-Process $Game '60 window' -PassThru
     Wait 4
     (Get-Window).Activate()
@@ -145,13 +146,13 @@ try {
     Press 'Check for updates every day'
     $saved = Get-ItemProperty $key
     Assert ($saved.Size -eq 16 -and $saved.Position -eq 'TopCenter' -and $saved.AutoUpdate -eq 1 -and $saved.ShowTemperatures -eq 0 -and $saved.Hidden -contains 'TestGame.exe') 'settings of the window are saved'
-    Assert ($saved.Color -eq [Drawing.Color]::FromArgb(255, 222, 60).ToArgb() -and $saved.CpuColor -ne -1) 'colours too, not those of hidden temperatures'
+    Assert ($saved.Color -eq (Get-Argb 255 222 60) -and $saved.CpuColor -eq (Get-Argb 255 80 70)) 'colours too, not those of hidden temperatures'
     Press 'Check for updates every day'
     Press 'CPU and GPU temperatures'
     Press 'CPU colour : Blue'
     Press 'Show in TestGame.exe'
     $saved = Get-ItemProperty $key
-    Assert ($saved.ShowTemperatures -eq 1 -and $saved.CpuColor -eq [Drawing.Color]::FromArgb(90, 190, 255).ToArgb()) 'temperatures and their colour'
+    Assert ($saved.ShowTemperatures -eq 1 -and $saved.CpuColor -eq (Get-Argb 90 190 255)) 'temperatures and their colour'
     Assert ((Find 'Position > Top centre').Checked -and (Find 'Size > Medium').Checked -and (Find 'Show in TestGame.exe').Checked) 'and shown in the menu'
     Click 'Size > Small'
     Assert (Find-Control 'Small').IsChosen 'the window follows the menu'

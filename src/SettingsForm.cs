@@ -76,7 +76,7 @@ namespace QuickFPS
         private void AddLimit(Panel card)
         {
             string title = T("Limite de FPS", "FPS limit");
-            _limitOn = AddSwitch(card, title, 12, _strong, AskLimit);
+            _limitOn = AddSwitch(card, title, 12, _strong, AskLimit, 180);
             _limit = new NumericUpDown
             {
                 AccessibleName = T("Nombre de FPS", "Number of FPS"), Minimum = FpsLimiter.Lowest, Maximum = FpsLimiter.Highest, Value = 60, Font = _strong,
@@ -221,11 +221,11 @@ namespace QuickFPS
         }
 
         /// <summary>A switch and its text, kept in its Tag: a click on the text works too.</summary>
-        private ToggleSwitch AddSwitch(Panel card, string text, int y, Font font, Action changed)
+        private ToggleSwitch AddSwitch(Panel card, string text, int y, Font font, Action changed, int width = 262)
         {
             var toggle = new ToggleSwitch { AccessibleName = text, Bounds = Area(12, y, 46, 24), Cursor = Cursors.Hand };
             card.Controls.Add(toggle);
-            var label = AddLabel(card, text, font, 68, y - 2, 262, 28);
+            var label = AddLabel(card, text, font, 68, y - 2, width, 28);
             label.Click += (s, e) => { if (toggle.Enabled) toggle.Checked = !toggle.Checked; };
             toggle.Tag = label;
             toggle.CheckedChanged += (s, e) => { if (!_isShowing) Do(changed); };
