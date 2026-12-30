@@ -64,7 +64,7 @@ namespace QuickFPS
             catch (UnauthorizedAccessException) { }
         }
 
-        private static string Hash(string file)
+        internal static string Hash(string file)
         {
             using (var sha = SHA256.Create())
             using (var stream = File.OpenRead(file)) return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");

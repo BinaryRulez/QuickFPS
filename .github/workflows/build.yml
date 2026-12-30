@@ -37,6 +37,11 @@ jobs:
         shell: powershell
         timeout-minutes: 5
         run: ./tests/test-menu.ps1 -Exe "$pwd\dist\QuickFPS.exe" -Game "$pwd\testgame\TestGame.exe"
+      - name: Install the real RTSS and limit a running game
+        if: github.ref != 'refs/heads/main' # a release must not depend on the site of RTSS
+        shell: powershell
+        timeout-minutes: 8
+        run: ./tests/test-limit.ps1 -Exe "$pwd\dist\QuickFPS.exe" -Game "$pwd\testgame\TestGame.exe"
       - name: Install, measure, uninstall
         shell: pwsh
         timeout-minutes: 5

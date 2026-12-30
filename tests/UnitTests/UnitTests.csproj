@@ -5,6 +5,6 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/FrameCounter.cs;../../src/GameRules.cs" />
+    <Compile Include="../../src/FrameCounter.cs;../../src/GameRules.cs;../../src/FpsLimiter.cs;../../src/Texts.cs" />
   </ItemGroup>
 </Project>

@@ -14,12 +14,21 @@ function Invoke-App($path, $arguments) {
 }
 function Assert($condition, $text) { if (-not $condition) { throw "FAILED: $text" }; Write-Host "ok: $text" }
 
+# LenovoPowerSwitch 1.12 had the limit of FPS before
+$old = Join-Path $env:ProgramFiles 'LenovoPowerSwitch'
+New-Item -ItemType Directory $old -Force | Out-Null
+"on=0`r`nfps=72`r`nown=0`r`nlifted=0`r`ninstall=0`r`nrtss=1`r`n" | Set-Content "$old\fps-limit.txt" -NoNewline
+
 foreach ($pass in 1..2) { # the second pass replaces a running copy
     Invoke-App $Exe '--install --quiet'
     Start-Sleep 2
     Assert (@(Get-Process QuickFPS).Count -eq 1) "running exactly once (pass $pass)"
     Assert ((Get-Process QuickFPS).Path -eq $installed) 'the installed copy is the one running'
 }
+
+$limit = Get-Content (Join-Path (Split-Path $installed) 'fps-limit.txt')
+Assert ($limit -contains 'fps=72' -and $limit -contains 'on=0') 'the number of LenovoPowerSwitch is taken over'
+Remove-Item $old -Recurse
 
 $task = Get-ScheduledTask QuickFPS
 Assert ($task.Principal.RunLevel -eq 'Highest') 'task with administrator rights'
@@ -48,6 +57,9 @@ Stop-Process $process
 
 Invoke-App $installed ''
 Start-Sleep 1
+$window = (Get-Process QuickFPS).MainWindowTitle
+Assert ($window -eq 'QuickFPS') 'the shortcut opens the window'
+Save-Screen 'shortcut.png'
 Assert (@(Get-Process QuickFPS).Count -eq 1) 'a second launch does not start a second copy'
 Stop-Process -Name QuickFPS
 Start-Sleep 2

@@ -2,7 +2,6 @@
 # Needs administrator rights.
 param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Game)
 $ErrorActionPreference = 'Stop'
-function Assert($condition, $text) { if (-not $condition) { throw "FAILED: $text" }; Write-Host "ok: $text" }
 & "$PSScriptRoot\Read-Overlay.ps1"
 
 $key = 'HKCU:\Software\QuickFPS'
@@ -11,23 +10,7 @@ New-Item $key | Out-Null
 Set-ItemProperty $key Language en
 Set-ItemProperty $key AutoUpdate 0
 
-[Windows.Forms.Application]::EnableVisualStyles()
-$private = [Reflection.BindingFlags]'Instance, NonPublic, Public'
-$type = [Reflection.Assembly]::LoadFrom($Exe).GetType('QuickFPS.TrayApplication')
-$app = [Activator]::CreateInstance($type, $true)
-$menu = $type.GetField('_menu', $private).GetValue($app)
-function Wait($seconds) { $end = (Get-Date).AddSeconds($seconds); while ((Get-Date) -lt $end) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 10 } }
-function Find($path) {
-    $type.GetMethod('FillMenu', $private).Invoke($app, $null) | Out-Null
-    $items = $menu.Items
-    foreach ($name in $path -split ' > ') {
-        $item = $items | Where-Object { $_.Text -like $name } | Select-Object -First 1
-        if (-not $item) { throw "no '$name' in: $(($items | ForEach-Object Text) -join ' | ')" }
-        $items = $item.DropDownItems
-    }
-    $item
-}
-function Click($path) { (Find $path).PerformClick() }
+. "$PSScriptRoot\Open-App.ps1" -Exe $Exe
 
 try {
     Click 'Size > Large'
@@ -139,11 +122,66 @@ try {
     Wait 1.5
     Assert (-not (Read-Overlay)) 'gone with the games'
 
+    # The window of the left click: the same settings
+    $left = New-Object Windows.Forms.MouseEventArgs 'Left', 1, 0, 0, 0
+    $tray = $type.GetField('_tray', $private).GetValue($app)
+    [Windows.Forms.NotifyIcon].GetMethod('OnMouseUp', $private).Invoke($tray, @($left)) | Out-Null
+    Wait 1
+    Assert (Get-Window).Visible 'a left click opens the window'
+    Assert ((Find-Control 'Very large').IsChosen -and (Find-Control 'FPS colour : Green').IsChosen) 'it shows what was chosen in the menu'
+    Save-Screen 'window-en.png'
+    $process = Start-Process $Game '60 window' -PassThru
+    Wait 4
+    (Get-Window).Activate()
+    Press 'Show in TestGame.exe'
+    Press 'Medium'
+    Press 'FPS colour : Yellow'
+    Press 'CPU and GPU temperatures'
+    Press 'CPU colour : Blue'
+    Press 'GPU colour : White'
+    $screen = Find-Control 'Position'
+    $click = New-Object Windows.Forms.MouseEventArgs 'Left', 1, ([int]($screen.Width / 2)), 5, 0
+    [Windows.Forms.Control].GetMethod('OnMouseDown', $private).Invoke($screen, @($click)) | Out-Null
+    Press 'Check for updates every day'
+    $saved = Get-ItemProperty $key
+    Assert ($saved.Size -eq 16 -and $saved.Position -eq 'TopCenter' -and $saved.AutoUpdate -eq 1 -and $saved.ShowTemperatures -eq 0 -and $saved.Hidden -contains 'TestGame.exe') 'settings of the window are saved'
+    Assert ($saved.Color -eq [Drawing.Color]::FromArgb(255, 222, 60).ToArgb() -and $saved.CpuColor -ne -1) 'colours too, not those of hidden temperatures'
+    Press 'Check for updates every day'
+    Press 'CPU and GPU temperatures'
+    Press 'CPU colour : Blue'
+    Press 'Show in TestGame.exe'
+    $saved = Get-ItemProperty $key
+    Assert ($saved.ShowTemperatures -eq 1 -and $saved.CpuColor -eq [Drawing.Color]::FromArgb(90, 190, 255).ToArgb()) 'temperatures and their colour'
+    Assert ((Find 'Position > Top centre').Checked -and (Find 'Size > Medium').Checked -and (Find 'Show in TestGame.exe').Checked) 'and shown in the menu'
+    Click 'Size > Small'
+    Assert (Find-Control 'Small').IsChosen 'the window follows the menu'
+    Press 'Pause'
+    Wait 1
+    Assert ((Find-Control 'Resume') -and -not (Read-Overlay)) 'paused from the window'
+    Press 'Resume'
+    Wait 4
+    Assert (Read-Overlay) 'resumed from the window'
+    [Windows.Forms.Clipboard]::Clear()
+    Press 'Copy a diagnosis'
+    Assert ([Windows.Forms.Clipboard]::GetText() -match 'TestGame.exe') 'diagnosis copied from the window'
+    $place = (Get-Window).Location
+    Press 'Fran*'
+    Wait 1
+    Assert ((Find-Control 'Mettre en pause') -and (Get-Window).Location -eq $place) 'French at once, at the same place'
+    Save-Screen 'window-fr.png'
+    (Get-Window).Close()
+    Wait 0.5
+    Assert ($null -eq (Get-Window)) 'closed'
+    Stop-Process $process
+
     foreach ($language in 'Fran*', 'English') {
         Click "Language / Langue > $language"
         $menu.Show(300, 60)
         Wait 1
-        foreach ($i in 4, 5, 6, 9, 10) { $menu.Items[$i].ShowDropDown(); Wait 0.7; Save-Screen "menu-$($language.Substring(0, 2))-$i.png" }
+        foreach ($name in 'Limit*', 'FPS limit*', 'Taille', 'Size', 'Emplacement', 'Position', 'Couleur CPU', 'CPU colour') {
+            $item = $menu.Items | Where-Object Text -like $name | Select-Object -First 1
+            if ($item) { $item.ShowDropDown(); Wait 0.7; Save-Screen "menu-$($item.Text -replace '\W').png" }
+        }
         $menu.Close()
         Wait 0.5
     }

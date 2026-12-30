@@ -30,8 +30,8 @@ namespace QuickFPS
                     if (!Installer.IsInstalledCopy) option = "--install";
                     else
                     {
-                        if (MessageWindow.AskToShow()) return 0;
-                        if (Installer.StartTask()) return ShowWhenReady();
+                        if (MessageWindow.AskToOpen()) return 0;
+                        if (Installer.StartTask()) return WhenReady(MessageWindow.AskToOpen);
                         option = "--tray"; // the task was removed or disabled
                     }
                 }
@@ -44,7 +44,7 @@ namespace QuickFPS
                 {
                     case "--install":
                         Installer.Install();
-                        return ShowWhenReady();
+                        return WhenReady(MessageWindow.AskToShow);
                     case "--uninstall":
                         Installer.Uninstall();
                         if (!quiet) MessageBox.Show(Texts.T("QuickFPS est désinstallé.", "QuickFPS is uninstalled."), "QuickFPS", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -69,12 +69,12 @@ namespace QuickFPS
             }
         }
 
-        /// <summary>Waits for the copy that was just started, then lets it say that it is running.</summary>
-        private static int ShowWhenReady()
+        /// <summary>Waits for the copy that was just started, then sends it a request.</summary>
+        private static int WhenReady(Func<bool> ask)
         {
             for (int attempt = 0; attempt < 50; attempt++)
             {
-                if (MessageWindow.AskToShow()) return 0;
+                if (ask()) return 0;
                 Thread.Sleep(200);
             }
             return 1;

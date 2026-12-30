@@ -26,6 +26,10 @@ namespace QuickFPS
         public static readonly string InstalledExe = Path.Combine(Folder, Name + ".exe");
         public static readonly string CurrentExe = Assembly.GetExecutingAssembly().Location;
 
+        /// <summary>The limit of FPS. LenovoPowerSwitch looks at it too, to leave the limiter to QuickFPS.</summary>
+        public static readonly string FpsLimit = Path.Combine(Folder, "fps-limit.txt");
+        public static readonly string OldFpsLimit = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "LenovoPowerSwitch", "fps-limit.txt");
+
         public static bool IsInstalledCopy => string.Equals(CurrentExe, InstalledExe, StringComparison.OrdinalIgnoreCase);
 
         public static void Install()
@@ -52,6 +56,11 @@ namespace QuickFPS
         public static void Uninstall()
         {
             StopRunningInstance();
+            try
+            {
+                if (File.Exists(FpsLimit)) new FpsLimiter(new RtssFrameLimit(), FpsLimit, _ => false, () => DateTime.UtcNow).Remove();
+            }
+            catch (InvalidOperationException) { } // the limiter is not there any more
             RunSchtasks("/delete /f /tn " + Name);
             Registry.LocalMachine.DeleteSubKeyTree(UninstallKey, false);
             Registry.CurrentUser.DeleteSubKeyTree(Settings.KeyPath, false);

@@ -47,4 +47,17 @@ Check("a game shop program without image", !GameRules.IsGame(Steam, true, 0, tru
 Check("a game that slows down", GameRules.IsGame(Other, true, 4, false, null, true));
 Check("video player full screen", !GameRules.IsGame(Vlc, true, 60, false, null));
 Check("the user decides", GameRules.IsGame(Vlc, false, 24, false, true) && !GameRules.IsGame(Steam, true, 60, true, false));
+foreach (var test in typeof(LimiterTests).GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly))
+{
+    if (test.Name == "Dispose") continue;
+    foreach (var arguments in test.GetParameters().Length == 0 ? new object[][] { null } : new[] { new object[] { 1, 20 }, new object[] { 9999, 500 } })
+        using (var tests = new LimiterTests())
+        {
+            string error = "";
+            try { test.Invoke(tests, arguments); }
+            catch (System.Reflection.TargetInvocationException ex) { error = ": " + ex.InnerException; }
+            Check("limit: " + test.Name.Replace('_', ' ') + error, error == "");
+        }
+}
+
 return failures;

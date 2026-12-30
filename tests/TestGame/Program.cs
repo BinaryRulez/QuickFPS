@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 /// <summary>
 /// A stand-in for a game: shows real Direct3D 11 images (drawn by the processor) at a known rate.
-/// TestGame.exe RATE [window] [opengl]
+/// TestGame.exe RATE [window] [opengl | plain]
 /// </summary>
 internal static unsafe class Program
 {
@@ -61,7 +61,7 @@ internal static unsafe class Program
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int Present(IntPtr chain, uint interval, uint flags);
 
-    private static Action StartDirect3D(IntPtr window)
+    private static Action StartDirect3D(IntPtr window, bool isPlain)
     {
         var description = new SwapChainDescription
         {
@@ -73,7 +73,7 @@ internal static unsafe class Program
         var present = Marshal.GetDelegateForFunctionPointer<Present>((*(IntPtr**)chain)[8]);
         return () =>
         {
-            present(chain, 0, 1); // only a test: must not be counted
+            if (!isPlain) present(chain, 0, 1); // only a test: must not be counted
             present(chain, 0, 0);
         };
     }
@@ -95,7 +95,7 @@ internal static unsafe class Program
             form.Show();
             form.Activate();
             SetForegroundWindow(form.Handle);
-            var show = Array.IndexOf(args, "opengl") > 0 ? StartOpenGl(form.Handle) : StartDirect3D(form.Handle);
+            var show = Array.IndexOf(args, "opengl") > 0 ? StartOpenGl(form.Handle) : StartDirect3D(form.Handle, Array.IndexOf(args, "plain") > 0);
             timeBeginPeriod(1);
             var clock = Stopwatch.StartNew();
             for (long frame = 0; !form.IsDisposed && clock.Elapsed.TotalMinutes < 5; frame++)

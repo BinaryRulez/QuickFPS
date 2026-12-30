@@ -36,6 +36,15 @@ namespace QuickFPS
         public static extern IntPtr GetForegroundWindow();
 
         [DllImport("user32.dll")]
+        public static extern bool SetForegroundWindow(IntPtr window);
+
+        [DllImport("user32.dll")]
+        public static extern bool AllowSetForegroundWindow(int process);
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+        [DllImport("user32.dll")]
         public static extern bool IsIconic(IntPtr window);
 
         [DllImport("user32.dll")]
@@ -138,14 +147,17 @@ namespace QuickFPS
     {
         private const string Title = "QuickFPS.Messages";
         private static readonly int ShowMessage = Native.RegisterWindowMessage("QuickFPS.Show");
+        private static readonly int OpenMessage = Native.RegisterWindowMessage("QuickFPS.Open");
         private static readonly int QuitMessage = Native.RegisterWindowMessage("QuickFPS.Quit");
 
-        public event Action ShowRequested, QuitRequested;
+        /// <summary>ShowRequested: say that the program is running. OpenRequested: open its window.</summary>
+        public event Action ShowRequested, OpenRequested, QuitRequested;
 
         public MessageWindow()
         {
             const int Add = 1;
             Native.ChangeWindowMessageFilter(ShowMessage, Add);
+            Native.ChangeWindowMessageFilter(OpenMessage, Add);
             // Lets the tray icon come back when Explorer restarts, or starts after this program.
             Native.ChangeWindowMessageFilter(Native.RegisterWindowMessage("TaskbarCreated"), Add);
             CreateHandle(new CreateParams { Caption = Title });
@@ -154,14 +166,19 @@ namespace QuickFPS
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == ShowMessage) ShowRequested?.Invoke();
+            else if (m.Msg == OpenMessage) OpenRequested?.Invoke();
             else if (m.Msg == QuitMessage) QuitRequested?.Invoke();
             else base.WndProc(ref m);
         }
 
         /// <returns>False when the program is not running.</returns>
-        public static bool AskToShow()
+        public static bool AskToShow() => Send(ShowMessage);
+
+        public static bool AskToOpen()
         {
-            return Send(ShowMessage);
+            const int AnyProcess = -1;
+            Native.AllowSetForegroundWindow(AnyProcess); // this copy was started by a click: the other one may come to the front
+            return Send(OpenMessage);
         }
 
         public static bool AskToQuit() => Send(QuitMessage);

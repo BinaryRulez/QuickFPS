@@ -5,10 +5,13 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Windows.Forms;
 using BinaryRulez;
 using static QuickFPS.Texts;
+using Timer = System.Windows.Forms.Timer;
 
 namespace QuickFPS
 {
@@ -44,6 +47,9 @@ namespace QuickFPS
         private int _previewUntil;
         private bool _isPreviewing;
         private readonly UpdateMenu _updates;
+        private readonly FpsLimiter _limiter;
+        private int _limiterLookedAt = Environment.TickCount;
+        private SettingsForm _window;       // null while it is closed
         private int _nextUpdateCheck = Environment.TickCount + 60000;
 
         public TrayApplication()
@@ -54,17 +60,20 @@ namespace QuickFPS
             {
                 CanAnnounce = () => _game == null, // never on top of a game, unless the user has just asked
             };
+            FpsLimiter.TakeOver(Installer.FpsLimit, Installer.OldFpsLimit);
+            _limiter = new FpsLimiter(new RtssFrameLimit(), Installer.FpsLimit, IsOpen, () => DateTime.UtcNow);
             _tray.ContextMenuStrip = _menu;
             _menu.Items.Add("…"); // an empty menu never opens
             _menu.Opening += (s, e) => { FillMenu(); e.Cancel = false; };
-            _tray.MouseUp += (s, e) => { if (e.Button == MouseButtons.Left) OpenMenu(); };
+            _tray.MouseUp += (s, e) => { if (e.Button == MouseButtons.Left) OpenWindow(); };
             ShowState();
             _tray.Visible = true;
 
             _messages.ShowRequested += () => _updates.Notify(
                 T("QuickFPS est actif", "QuickFPS is running"),
-                T("Le nombre d'images par seconde s'affiche tout seul dans tes jeux. Clic droit sur l'icône pour les réglages.",
-                  "The frame rate appears by itself in your games. Right-click the icon for settings."));
+                T("Le nombre d'images par seconde s'affiche tout seul dans tes jeux. Clic sur l'icône pour les réglages.",
+                  "The frame rate appears by itself in your games. Click the icon for settings."));
+            _messages.OpenRequested += OpenWindow;
             _messages.QuitRequested += Exit;
             _timer.Tick += (s, e) => Tick();
             _timer.Start();
@@ -103,6 +112,7 @@ namespace QuickFPS
             if (_isPreviewing && clock - _previewUntil >= 0) _isPreviewing = false;
             if (_game == null && _isPreviewing) ShowPreview();
             else _preview.Hide();
+            FollowLimit(clock);
             ShowState();
         }
 
@@ -186,7 +196,7 @@ namespace QuickFPS
             }
         }
 
-        private void TogglePause()
+        public void TogglePause()
         {
             _isPaused = !_isPaused;
             if (_isPaused)
@@ -202,9 +212,54 @@ namespace QuickFPS
             Tick();
         }
 
+        // ------------------------------------------------------------------ limit of FPS
+
+        public LimitStatus Limit => _limiter.Status;
+
+        public void SetLimit(bool on, int fps)
+        {
+            Quietly(() => _limiter.Set(on, fps));
+            ShowState();
+        }
+
+        private void FollowLimit(int clock)
+        {
+            if (clock - _limiterLookedAt < 1000) return;
+            _limiterLookedAt = clock;
+            string reason = _limiter.FollowInstall();
+            if (reason != null) _updates.Notify(T("RTSS n'a pas pu être installé", "RTSS could not be installed"), reason, ToolTipIcon.Warning);
+            Quietly(() => _limiter.Lift(IsOptimising()));
+            _limiter.Add(_game?.Name, _rate);
+        }
+
+        private void Quietly(Action action)
+        {
+            try { action(); }
+            catch (InvalidOperationException ex) { _updates.Notify(T("Limite de FPS", "FPS limit"), ex.Message, ToolTipIcon.Warning); }
+        }
+
+        /// <summary>LenovoPowerSwitch holds this name while it looks for the most FPS: a limit would spoil its measures.</summary>
+        private static bool IsOptimising()
+        {
+            try
+            {
+                if (!Mutex.TryOpenExisting(@"Global\LenovoPowerSwitch.Optimising", out var mutex)) return false;
+                mutex.Dispose();
+                return true;
+            }
+            catch (UnauthorizedAccessException) { return true; } // it exists
+        }
+
+        private static bool IsOpen(string name)
+        {
+            var found = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(name));
+            foreach (var process in found) process.Dispose();
+            return found.Length > 0;
+        }
+
         // ------------------------------------------------------------------ icon and menu
 
-        private string Status()
+        public string Status()
         {
             if (_isPaused) return T("En pause", "Paused");
             if (_error != null) return T("Mesure impossible : ", "Cannot measure: ") + _error;
@@ -218,11 +273,30 @@ namespace QuickFPS
             if (_tray.Icon != icon) _tray.Icon = icon;
             string text = "QuickFPS\n" + Status();
             _tray.Text = text.Length > 63 ? text.Substring(0, 63) : text;
+            _window?.ShowSettings();
         }
 
-        /// <summary>The left button opens the same menu; Windows Forms only does it for the right one.</summary>
-        private void OpenMenu() =>
-            typeof(NotifyIcon).GetMethod("ShowContextMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.Invoke(_tray, null);
+        // What the window needs, besides the settings.
+        public Settings Settings => _settings;
+        public UpdateMenu Updates => _updates;
+        public bool IsPaused => _isPaused;
+        public string LastProgram => _lastProgram;
+        public bool IsLastProgramShown => _lastProgramShown;
+        public bool CanForce => _canForce;
+        public bool IsForced => !_settings.Untouched.Contains(_lastProgram);
+        public Part[] SampleParts() => Parts(144, true);
+
+        public void OpenWindow() => OpenWindow(null);
+
+        private void OpenWindow(Point? place)
+        {
+            if (_window == null)
+            {
+                _window = new SettingsForm(this, ProgramWindow.ScaleOf(Native.MonitorFromPoint(Screen.PrimaryScreen.Bounds.Location, 1)));
+                _window.FormClosed += (s, e) => { if (s == _window) _window = null; };
+            }
+            _window.BringUp(place);
+        }
 
         private void FillMenu()
         {
@@ -230,17 +304,12 @@ namespace QuickFPS
             _menu.Items.Add(new ToolStripMenuItem(Status()) { Enabled = false });
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(Item(_isPaused ? T("Reprendre", "Resume") : T("Mettre en pause", "Pause"), false, TogglePause));
+            _menu.Items.Add(LimitMenu());
             _menu.Items.Add(new ToolStripSeparator());
 
-            string[] sizes = { T("Petite", "Small"), T("Moyenne", "Medium"), T("Grande", "Large"), T("Très grande", "Very large") };
+            string[] sizes = Lists.Sizes, corners = Lists.Corners;
             _menu.Items.Add(SubMenu(T("Taille", "Size"),
                 Settings.Sizes.Select((size, i) => Item(sizes[i], size == _settings.Size, () => Change(() => _settings.Size = size)))));
-
-            string[] corners =
-            {
-                T("En haut à gauche", "Top left"), T("En haut au centre", "Top centre"), T("En haut à droite", "Top right"),
-                T("En bas à gauche", "Bottom left"), T("En bas au centre", "Bottom centre"), T("En bas à droite", "Bottom right"),
-            };
             _menu.Items.Add(SubMenu(T("Emplacement", "Position"),
                 corners.Select((name, i) => Item(name, (int)_settings.Corner == i, () => Change(() => _settings.Corner = (Corner)i)))));
 
@@ -260,44 +329,32 @@ namespace QuickFPS
 
             if (_lastProgram != null)
             {
-                string program = _lastProgram;
-                bool shown = _lastProgramShown;
                 _menu.Items.Add(new ToolStripSeparator());
-                _menu.Items.Add(Item(T("Afficher dans ", "Show in ") + program, shown, () =>
-                {
-                    _settings.Choices[program] = _lastProgramShown = !shown;
-                    _settings.Save();
-                }));
-                if (_canForce)
-                {
-                    bool isForced = !_settings.Untouched.Contains(program);
-                    _menu.Items.Add(Item(T("Passer devant le plein écran de ", "Stay in front of full screen ") + program, isForced, () =>
-                    {
-                        if (isForced)
-                        {
-                            _settings.Untouched.Add(program);
-                            _fullScreen.Restore();
-                        }
-                        else _settings.Untouched.Remove(program);
-                        _settings.Save();
-                    }));
-                }
+                _menu.Items.Add(Item(T("Afficher dans ", "Show in ") + _lastProgram, _lastProgramShown, ToggleProgram));
+                if (_canForce) _menu.Items.Add(Item(T("Passer devant le plein écran de ", "Stay in front of full screen ") + _lastProgram, IsForced, ToggleForced));
             }
 
             _menu.Items.Add(new ToolStripSeparator());
             _updates.AddTo(_menu.Items);
-            _menu.Items.Add(Item(T("La rechercher chaque jour", "Check every day"), _settings.AutoUpdate, () => { _settings.AutoUpdate = !_settings.AutoUpdate; _settings.Save(); }));
-            _menu.Items.Add(Item(T("Copier un diagnostic", "Copy a diagnosis"), false, () =>
-            {
-                Clipboard.SetText(_diagnostic.ToString());
-                _updates.Notify("QuickFPS", T("Diagnostic copié : colle-le dans ton message.", "Diagnosis copied: paste it in your message."));
-            }));
-            _menu.Items.Add(SubMenu("Language / Langue", new[] { ("auto", T("Automatique", "Automatic")), ("fr", "Français"), ("en", "English") }
-                .Select(l => Item(l.Item2, _settings.Language == l.Item1, () => { _settings.Language = l.Item1; _settings.Save(); Use(l.Item1); ShowState(); }))));
-            _menu.Items.Add(Item("QuickFPS " + Updater.Current + T(" sur GitHub", " on GitHub"), false, () =>
-                // Through Explorer, so that the browser does not start with administrator rights.
-                Process.Start("explorer.exe", Updater.Site)?.Dispose()));
+            _menu.Items.Add(Item(T("La rechercher chaque jour", "Check every day"), _settings.AutoUpdate, () => SetAutoUpdate(!_settings.AutoUpdate)));
+            _menu.Items.Add(Item(T("Copier un diagnostic", "Copy a diagnosis"), false, CopyDiagnostic));
+            _menu.Items.Add(SubMenu("Language / Langue", Lists.Languages.Select(l => Item(l.Name, _settings.Language == l.Code, () => SetLanguage(l.Code)))));
+            _menu.Items.Add(Item("QuickFPS " + Updater.Current + T(" sur GitHub", " on GitHub"), false, OpenSite));
             _menu.Items.Add(Item(T("Quitter", "Quit"), false, Exit));
+        }
+
+        private ToolStripMenuItem LimitMenu()
+        {
+            var limit = Limit;
+            string text = T("Limite de FPS", "FPS limit");
+            var limits = Lists.Limits.Concat(new[] { limit.Fps }).Distinct().OrderBy(fps => fps);
+            var menu = SubMenu(limit.On ? text + T(" : ", ": ") + limit.Fps : text,
+                new[] { Item(T("Sans limite", "No limit"), !limit.On, () => SetLimit(false, Limit.Fps)) }
+                    .Concat(limits.Select(fps => Item(fps + " FPS", limit.On && limit.Fps == fps, () => SetLimit(true, fps))))
+                    .Concat(new[] { Item(T("Autre…", "Other…"), false, () => { OpenWindow(); _window.FocusLimit(); }) }));
+            menu.DropDownItems.Add(new ToolStripSeparator());
+            menu.DropDownItems.Add(new ToolStripMenuItem(Lists.Describe(limit, out _)) { Enabled = false });
+            return menu;
         }
 
         private static ToolStripMenuItem Item(string text, bool isChecked, Action action) => Item(null, text, isChecked, action);
@@ -316,15 +373,10 @@ namespace QuickFPS
 
         private ToolStripMenuItem ColorMenu(string text, Color current, Action<Color> set)
         {
-            var colors = new[]
-            {
-                (T("Blanc", "White"), Color.White), (T("Vert", "Green"), Color.FromArgb(118, 230, 60)), (T("Jaune", "Yellow"), Color.FromArgb(255, 222, 60)),
-                (T("Orange", "Orange"), Color.FromArgb(255, 150, 40)), (T("Rouge", "Red"), Color.FromArgb(255, 80, 70)), (T("Bleu", "Blue"), Color.FromArgb(90, 190, 255)),
-            };
-            bool isCustom = colors.All(c => c.Item2.ToArgb() != current.ToArgb());
+            bool isCustom = Lists.IsCustom(current);
             return SubMenu(text,
-                colors.Select(c => Item(Swatch(c.Item2), c.Item1, c.Item2.ToArgb() == current.ToArgb(), () => Change(() => set(c.Item2))))
-                    .Concat(new[] { Item(isCustom ? Swatch(current) : null, T("Autre…", "Other…"), isCustom, () => ChooseColor(current, set)) }));
+                Lists.Colors.Select(c => Item(Swatch(c.Color), c.Name, c.Color.ToArgb() == current.ToArgb(), () => Change(() => set(c.Color))))
+                    .Concat(new[] { Item(isCustom ? Swatch(current) : null, T("Autre…", "Other…"), isCustom, () => ChooseColor(null, current, set)) }));
         }
 
         private static Bitmap Swatch(Color color)
@@ -342,7 +394,7 @@ namespace QuickFPS
 
         // ------------------------------------------------------------------ settings
 
-        private void Change(Action change)
+        public void Change(Action change)
         {
             change();
             _settings.Save();
@@ -350,6 +402,7 @@ namespace QuickFPS
             _isPreviewing = true;
             _previewUntil = Environment.TickCount + 3000;
             if (_game == null) ShowPreview();
+            _window?.ShowSettings();
         }
 
         private void ShowPreview()
@@ -358,11 +411,57 @@ namespace QuickFPS
             _preview.Show(Parts(144, true), screen, ProgramWindow.ScaleOf(Native.MonitorFromPoint(screen.Location, 1)), _settings);
         }
 
-        private void ChooseColor(Color current, Action<Color> set)
+        public void ChooseColor(IWin32Window owner, Color current, Action<Color> set)
         {
             using (var dialog = new ColorDialog { Color = current, FullOpen = true })
-                if (dialog.ShowDialog() == DialogResult.OK) Change(() => set(Color.FromArgb(255, dialog.Color)));
+                if (dialog.ShowDialog(owner) == DialogResult.OK) Change(() => set(Color.FromArgb(255, dialog.Color)));
         }
+
+        public void ToggleProgram()
+        {
+            _settings.Choices[_lastProgram] = _lastProgramShown = !_lastProgramShown;
+            _settings.Save();
+        }
+
+        public void ToggleForced()
+        {
+            if (IsForced)
+            {
+                _settings.Untouched.Add(_lastProgram);
+                _fullScreen.Restore();
+            }
+            else _settings.Untouched.Remove(_lastProgram);
+            _settings.Save();
+        }
+
+        public void SetAutoUpdate(bool on)
+        {
+            _settings.AutoUpdate = on;
+            _settings.Save();
+        }
+
+        public void SetLanguage(string language)
+        {
+            _settings.Language = language;
+            _settings.Save();
+            Use(language);
+            if (_window != null) // built again with the other texts, at the same place
+            {
+                var place = _window.Location;
+                _window.Close();
+                OpenWindow(place);
+            }
+            ShowState();
+        }
+
+        public void CopyDiagnostic()
+        {
+            Clipboard.SetText(_diagnostic.ToString());
+            _updates.Notify("QuickFPS", T("Diagnostic copié : colle-le dans ton message.", "Diagnosis copied: paste it in your message."));
+        }
+
+        /// <summary>Through Explorer, so that the browser does not start with administrator rights.</summary>
+        public void OpenSite() => Process.Start("explorer.exe", Updater.Site)?.Dispose();
 
         // ------------------------------------------------------------------ updates
 
@@ -385,8 +484,9 @@ namespace QuickFPS
             using (var stream = typeof(TrayApplication).Assembly.GetManifestResourceStream(name)) return new Icon(stream, SystemInformation.SmallIconSize);
         }
 
-        private void Exit()
+        public void Exit()
         {
+            _window?.Close();
             _timer.Stop();
             _tray.Visible = false;
             _preview.Hide();
@@ -402,6 +502,7 @@ namespace QuickFPS
                 _session?.Dispose();
                 _temperatures.Dispose();
                 Native.UnhookWinEvent(_frontHook);
+                _window?.Dispose();
                 _preview.Dispose();
                 foreach (var overlay in _overlays.Values) overlay.Dispose();
                 _messages.Dispose();
