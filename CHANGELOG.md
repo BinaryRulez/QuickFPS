@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0] - 2026-12-30
+
+- Clic gauche sur l'icône : une fenêtre avec tous les réglages. Le clic droit garde les mêmes en raccourci.
+- Limite de FPS, de 20 à 500, pour tous les jeux et en pleine partie. Elle vient de LenovoPowerSwitch : son réglage est repris.
+- RTSS, le limiteur de MSI Afterburner, l'applique. S'il manque, QuickFPS le télécharge, l'installe et le lance tout seul quand tu actives la limite. Attention : certains jeux en ligne avec anti-triche peuvent le bloquer.
+- Lancer QuickFPS depuis le menu Démarrer ouvre la fenêtre.
+
 ## [1.4.0] - 2026-12-28
 
 - Le nombre reste sur le jeu quand tu passes à une autre fenêtre, tant que le jeu est visible. Il passe derrière les fenêtres posées devant le jeu, et disparaît avec un jeu réduit.
