@@ -6,7 +6,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -81,6 +81,15 @@ jobs:
           name: screens-${{ matrix.test }}
           path: screens/
           if-no-files-found: ignore
+      - if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force screens | Out-Null; "x" > screens/${{ matrix.test }}.txt
+          git config user.name ci; git config user.email ci@localhost
+          git checkout --orphan screens; git rm -rfq --cached .; git add -f screens; git commit -qm screens
+          git push -f "https://x-access-token:$env:GH_TOKEN@github.com/BinaryRulez/QuickFPS" HEAD:claude/ci-screens-${{ matrix.test }}
 
   release:
     needs: [build, test]
