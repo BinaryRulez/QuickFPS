@@ -1,18 +1,46 @@
 name: Build
 
+# Pull request: a quick build and test. What passes is kept.
+# Merge: when src/QuickFPS.csproj holds a version that has no release yet, what the pull request has built and tested is published as it is (.github/plan.sh).
+# The long tests are in long-test.yml.
+
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: [main]
   pull_request:
+    paths-ignore: ['**.md', 'docs/**', LICENSE]
+  workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    runs-on: windows-latest
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.package.outputs.version }}
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+      run: ${{ steps.plan.outputs.run }}
+      todo: ${{ steps.plan.outputs.todo }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/plan.sh src/QuickFPS.csproj release-windows
+
+  build:
+    needs: plan
+    if: contains(needs.plan.outputs.todo, 'release-windows')
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -33,71 +61,35 @@ jobs:
             "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content SHA256SUMS.txt
           Move-Item SHA256SUMS.txt dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist
-          path: dist/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: testgame
-          path: testgame/
-
-  # Side by side, each on its own Windows.
-  test:
-    needs: build
-    runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        test: [menu, install, limit]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist
-      - uses: actions/download-artifact@v4
-        with:
-          name: testgame
-          path: testgame
-      - name: Menu, window and pause during a game
-        if: matrix.test == 'menu'
-        shell: powershell
-        timeout-minutes: 5
-        run: ./tests/test-menu.ps1 -Exe "$pwd\dist\QuickFPS.exe" -Game "$pwd\testgame\TestGame.exe"
       - name: Install, measure, uninstall
-        if: matrix.test == 'install'
         shell: pwsh
         timeout-minutes: 5
         run: ./tests/test-install.ps1 -Exe "$pwd/dist/QuickFPS.exe" -Game "$pwd/testgame/TestGame.exe"
-      - name: Install the real RTSS and limit a running game
-        if: matrix.test == 'limit' && github.ref != 'refs/heads/main' # a release must not depend on the site of RTSS
-        shell: powershell
-        timeout-minutes: 8
-        run: ./tests/test-limit.ps1 -Exe "$pwd\dist\QuickFPS.exe" -Game "$pwd\testgame\TestGame.exe"
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: screens-${{ matrix.test }}
-          path: screens/
-          if-no-files-found: ignore
+          name: release-windows
+          path: dist/
 
   release:
-    needs: [build, test]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [plan, build]
+    # The build is skipped when the pull request has done it.
+    if: "!cancelled() && !failure() && needs.plan.outputs.publish == 'true'"
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: dist
+          name: release-windows
           path: dist
+          run-id: ${{ contains(needs.plan.outputs.todo, 'release-windows') && github.run_id || needs.plan.outputs.run }}
+          github-token: ${{ github.token }}
       - name: Publish if this version is new
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           if gh release view "v$VERSION" >/dev/null 2>&1; then echo "Already published"; exit 0; fi
           awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 { on = 1; next } on && /^## \[/ { exit } on' CHANGELOG.md > notes.md
