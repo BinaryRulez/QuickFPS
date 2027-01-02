@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.6.0] - 2027-01-02
+
+- Éteindre la limite de FPS ferme aussi RTSS. La rallumer le relance. Si MSI Afterburner est ouvert, son affichage en jeu disparaît avec RTSS.
+- « Afficher dans … » et « Passer devant le plein écran de … » sont retirés : QuickFPS reconnaît les jeux et gère le plein écran tout seul. Les anciens choix sont effacés.
+- Première installation de RTSS : il n'est plus lancé avant la fin. Trop tôt, la limite n'agissait pas sur un jeu déjà ouvert.
+
 ## [1.5.0] - 2026-12-30
 
 - Clic gauche sur l'icône : une fenêtre avec tous les réglages. Le clic droit garde les mêmes en raccourci.

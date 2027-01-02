@@ -9,6 +9,7 @@ Remove-Item $key -ErrorAction SilentlyContinue
 New-Item $key | Out-Null
 Set-ItemProperty $key Language en
 Set-ItemProperty $key AutoUpdate 0
+New-ItemProperty $key Hidden -PropertyType MultiString -Value 'TestGame.exe' | Out-Null # a choice of version 1.5, which cannot be changed any more
 
 . "$PSScriptRoot\Open-App.ps1" -Exe $Exe
 
@@ -33,12 +34,16 @@ try {
     $process = Start-Process $Game '60 window' -PassThru
     Wait 5
     Assert (-not (Read-Overlay)) 'unknown program in a window'
-    Click 'Show in TestGame.exe'
-    Wait 2
+    Stop-Process $process
+    $steam = "$env:TEMP\steamapps\common\OldGame"
+    New-Item -ItemType Directory -Force $steam | Out-Null
+    Copy-Item $Game $steam
+    $process = Start-Process "$steam\TestGame.exe" '60 window' -PassThru
+    Wait 5
     $shown = Read-Overlay
-    Assert ($shown -and [Math]::Abs([int]($shown -split ' ')[0] - 60) -le 6) "shown on request ($shown)"
+    Assert ($shown -and [Math]::Abs([int]($shown -split ' ')[0] - 60) -le 6) "a game of a shop in a window, hidden by version 1.5 ($shown)"
+    Assert (-not ($menu.Items | Where-Object { $_.Text -like 'Show in*' -or $_.Text -like 'Stay in front*' })) 'nothing to choose for it'
     Save-Screen 'window.png'
-    Assert (Find 'Show in TestGame.exe').Checked 'the choice is ticked'
 
     Click 'Pause'
     Wait 1
@@ -55,14 +60,12 @@ try {
     Wait 1
     Save-Screen 'green.png'
     $saved = Get-ItemProperty $key
-    Assert ($saved.Position -eq 'BottomRight' -and $saved.Size -eq 32 -and $saved.Shown -contains 'TestGame.exe') 'settings are saved'
+    Assert ($saved.Position -eq 'BottomRight' -and $saved.Size -eq 32 -and $null -eq $saved.Hidden) 'settings are saved'
     Stop-Process $process
     Wait 1
 
     # An OpenGL game that covers the screen, in a Steam folder
     Add-Type 'using System; using System.Runtime.InteropServices; public static class Win { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, R_, B; } [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out R r); public static int Height(IntPtr w) { R r; GetWindowRect(w, out r); return r.B - r.T; } }'
-    $steam = "$env:TEMP\steamapps\common\OldGame"
-    New-Item -ItemType Directory -Force $steam | Out-Null
     Copy-Item $Game "$steam\OldGame.exe"
     $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
     $process = Start-Process "$steam\OldGame.exe" '60 opengl' -PassThru
@@ -74,12 +77,6 @@ try {
     Assert ([Win]::Height($window) -eq $screen + 2) 'enlarged by itself'
     $type.GetMethod('FillMenu', $private).Invoke($app, $null) | Out-Null
     $menu.Show(300, 60); Wait 0.5; Save-Screen 'force.png'; $menu.Close()
-    Click 'Stay in front of full screen OldGame.exe'
-    Wait 1.5
-    Assert ([Win]::Height($window) -eq $screen) 'restored on request'
-    Click 'Stay in front of full screen OldGame.exe'
-    Wait 3
-    Assert ([Win]::Height($window) -eq $screen + 2) 'enlarged again on request'
     Click 'Copy a diagnosis'
     $text = [Windows.Forms.Clipboard]::GetText()
     Write-Host $text
@@ -92,7 +89,6 @@ try {
     Wait 18
     $process.Refresh()
     $type.GetMethod('FillMenu', $private).Invoke($app, $null) | Out-Null
-    Assert (($menu.Items | ForEach-Object Text) -contains 'Show in NewGame.exe' -and -not ($menu.Items | Where-Object Text -like 'Stay in front*')) 'not offered for a DirectX game'
     Assert ([Win]::Height($process.MainWindowHandle) -eq $screen) 'DirectX game untouched'
     Assert (Read-Overlay) 'and the number is shown on it'
     Stop-Process $process
@@ -131,10 +127,9 @@ try {
     Assert ((Find-Control 'Very large').IsChosen -and (Find-Control 'FPS colour : Green').IsChosen) 'it shows what was chosen in the menu'
     Save-Screen 'window-en.png'
     function Get-Argb($r, $g, $b) { [uint32](0xFF000000L + $r * 65536 + $g * 256 + $b) } # as PowerShell reads the registry
-    $process = Start-Process $Game '60 window' -PassThru
+    $process = Start-Process "$steam\TestGame.exe" '60 window' -PassThru
     Wait 4
     (Get-Window).Activate()
-    Press 'Show in TestGame.exe'
     Press 'Medium'
     Press 'FPS colour : Yellow'
     Press 'CPU and GPU temperatures'
@@ -145,15 +140,14 @@ try {
     [Windows.Forms.Control].GetMethod('OnMouseDown', $private).Invoke($screen, [object[]]@($click.PSObject.BaseObject)) | Out-Null
     Press 'Check for updates every day'
     $saved = Get-ItemProperty $key
-    Assert ($saved.Size -eq 16 -and $saved.Position -eq 'TopCenter' -and $saved.AutoUpdate -eq 1 -and $saved.ShowTemperatures -eq 0 -and $saved.Hidden -contains 'TestGame.exe') 'settings of the window are saved'
+    Assert ($saved.Size -eq 16 -and $saved.Position -eq 'TopCenter' -and $saved.AutoUpdate -eq 1 -and $saved.ShowTemperatures -eq 0) 'settings of the window are saved'
     Assert ($saved.Color -eq (Get-Argb 255 222 60) -and $saved.CpuColor -eq (Get-Argb 255 80 70)) 'colours too, not those of hidden temperatures'
     Press 'Check for updates every day'
     Press 'CPU and GPU temperatures'
     Press 'CPU colour : Blue'
-    Press 'Show in TestGame.exe'
     $saved = Get-ItemProperty $key
     Assert ($saved.ShowTemperatures -eq 1 -and $saved.CpuColor -eq (Get-Argb 90 190 255)) 'temperatures and their colour'
-    Assert ((Find 'Position > Top centre').Checked -and (Find 'Size > Medium').Checked -and (Find 'Show in TestGame.exe').Checked) 'and shown in the menu'
+    Assert ((Find 'Position > Top centre').Checked -and (Find 'Size > Medium').Checked) 'and shown in the menu'
     Click 'Size > Small'
     Assert (Find-Control 'Small').IsChosen 'the window follows the menu'
     Press 'Pause'

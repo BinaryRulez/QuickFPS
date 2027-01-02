@@ -15,6 +15,8 @@ namespace QuickFPS
         /// <summary>Without its program, the limiter does nothing.</summary>
         bool IsRunning { get; }
         void Run();
+        /// <summary>Closes its program, whoever has started it. It takes a few seconds.</summary>
+        Task Close();
         /// <summary>Downloads and installs it, without any question. It takes a while.</summary>
         /// <remarks>Ends with a <see cref="WebException"/> when its site does not answer: worth trying again later.</remarks>
         Task Install();
@@ -63,7 +65,7 @@ namespace QuickFPS
         private readonly Func<string, bool> _isOpen;
         private readonly DateTime _born;
         private bool _available, _on, _own, _lifted, _applied, _started, _running, _failed, _wanted;
-        private Task _install;
+        private Task _install, _closing;
         private int _fps = 60, _above, _close, _repeat;
         private LimitState _state;
         private string _game;
@@ -107,6 +109,7 @@ namespace QuickFPS
         public void Look()
         {
             _looked = _now();
+            if (_install?.IsCompleted == false) return; // its files come before the end: started too early, it misses the open game
             try
             {
                 if (!_available)
@@ -155,8 +158,17 @@ namespace QuickFPS
         /// <summary>A limit set while its program starts does nothing in an open game: the next looks set it again.</summary>
         private void Run()
         {
+            WaitForClose(); // switched off just before
             if (!_limiter.IsRunning) _repeat = Repeats;
             _limiter.Run();
+        }
+
+        /// <summary>Without a limit its program has nothing to do. To be called before leaving: it must not stay half closed.</summary>
+        public void WaitForClose()
+        {
+            try { _closing?.Wait(10000); }
+            catch (AggregateException) { } // it stays open, without any limit
+            _closing = null;
         }
 
         private static int Checked(int fps) => Math.Max(Lowest, Math.Min(Highest, fps));
@@ -212,6 +224,11 @@ namespace QuickFPS
                 _running = true; // until the next look
                 _looked = _now();
             }
+            else if (_on)
+            {
+                _started = _running = false;
+                _closing = _limiter.Close();
+            }
             _on = _own = on;
             _fps = fps;
             _lifted &= on;
@@ -244,6 +261,7 @@ namespace QuickFPS
         public void Remove()
         {
             if (_on && _own && _available) Set(false, _fps);
+            WaitForClose();
         }
 
         private void Restart()

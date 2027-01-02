@@ -13,6 +13,8 @@ internal sealed class LimiterTests : IDisposable
         public bool Missing;
         public bool IsRunning { get; set; } = true;
         public void Run() => IsRunning = true;
+        public int Closed;
+        public Task Close() { Closed++; IsRunning = false; return Task.CompletedTask; }
         public TaskCompletionSource<bool> Installing;
         public Task Install() => (Installing = new TaskCompletionSource<bool>()).Task;
         public readonly List<int> Written = new List<int>();
@@ -173,6 +175,25 @@ internal sealed class LimiterTests : IDisposable
         finally { File.Delete(old); }
     }
 
+    public void Closes_the_program_with_the_limit()
+    {
+        var limiter = New();
+        limiter.Set(false, 72); // started by something else, and no limit to switch off
+        Assert.True(_driver.IsRunning);
+        limiter.Set(true, 60);
+        limiter.Lift(true); // only for a while
+        limiter.Lift(false);
+        Assert.True(_driver.IsRunning);
+        limiter.Set(false, 60);
+        Assert.False(_driver.IsRunning);
+        Play(limiter, 90, 60);
+        Assert.False(_driver.IsRunning);
+        limiter.Set(true, 60);
+        Assert.True(_driver.IsRunning);
+        limiter.Remove();
+        Assert.Equal(2, _driver.Closed);
+    }
+
     public void Installs_the_limiter_with_the_first_limit()
     {
         _driver.Missing = true;
@@ -185,7 +206,9 @@ internal sealed class LimiterTests : IDisposable
         limiter.Set(true, 90); // changed meanwhile
         Assert.Equal(LimitState.Installing, limiter.Status.State);
         Assert.Null(limiter.FollowInstall());
-        _driver.Missing = false;
+        _driver.Missing = false; // the files are there, but its setup still works
+        Play(limiter, 90, 12);
+        Assert.False(limiter.Status.Available || _driver.IsRunning);
         _driver.Installing.SetResult(true);
         Assert.Null(limiter.FollowInstall());
         Assert.True(limiter.Status.Available && limiter.Status.On && _driver.IsRunning);

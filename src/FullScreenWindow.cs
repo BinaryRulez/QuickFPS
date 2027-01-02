@@ -53,7 +53,7 @@ namespace QuickFPS
         }
 
         /// <summary>Gives its size back to the last window changed.</summary>
-        public void Restore()
+        private void Restore()
         {
             if (_window == IntPtr.Zero || _attempts == 0) return;
             var screen = ProgramWindow.ScreenOf(_window);

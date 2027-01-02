@@ -14,7 +14,6 @@ Affiche le nombre d'images par seconde (FPS) dans tous tes jeux Windows, en peti
 - **Limite de FPS** : voir plus bas.
 - **Taille, emplacement, couleur des FPS** : quatre tailles, six endroits, six couleurs ou celle de ton choix.
 - **Températures CPU et GPU** : ajoute deux nombres après les FPS, d'abord le processeur, puis la carte graphique. Chacun a sa couleur.
-- **Afficher dans …** : ajoute le dernier programme utilisé s'il n'a pas été reconnu comme un jeu, ou le retire.
 
 Hors d'un jeu, chaque réglage est montré 3 secondes sur le bureau.
 
@@ -22,9 +21,9 @@ Hors d'un jeu, chaque réglage est montré 3 secondes sur le bureau.
 
 Un interrupteur, et un nombre de 20 à 500. Elle vaut pour tous les jeux et s'active, change ou s'enlève en pleine partie. Moins de FPS que le PC ne peut en faire : il chauffe moins et fait moins de bruit.
 
-C'est [RTSS](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download) (RivaTuner Statistics Server), le limiteur de MSI Afterburner, qui l'applique. S'il manque, QuickFPS le télécharge depuis le miroir de Guru3D, vérifie le fichier, l'installe et le lance quand tu actives la limite. Si le site est en panne, il réessaie tout seul toutes les 5 minutes. RTSS doit rester ouvert. Il reste installé si tu retires QuickFPS, mais la limite est enlevée. C'est son profil global qui est réglé : un jeu qui a son propre profil dans RTSS garde sa limite.
+C'est [RTSS](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download) (RivaTuner Statistics Server), le limiteur de MSI Afterburner, qui l'applique. S'il manque, QuickFPS le télécharge depuis le miroir de Guru3D, vérifie le fichier, l'installe et le lance quand tu actives la limite. Si le site est en panne, il réessaie tout seul toutes les 5 minutes. RTSS reste ouvert tant que la limite est active, et se ferme quand tu l'éteins. Si MSI Afterburner est ouvert, son affichage en jeu disparaît avec lui. RTSS reste installé si tu retires QuickFPS, mais la limite est enlevée. C'est son profil global qui est réglé : un jeu qui a son propre profil dans RTSS garde sa limite.
 
-**RTSS charge un petit module dans les jeux.** Certains jeux en ligne avec anti-triche peuvent le bloquer, ou refuser de se connecter : dans ce cas, éteins la limite et ferme RTSS. Sans limite de FPS, QuickFPS n'installe et ne lance jamais RTSS.
+**RTSS charge un petit module dans les jeux.** Certains jeux en ligne avec anti-triche peuvent le bloquer, ou refuser de se connecter : dans ce cas, éteins la limite. Sans limite de FPS, QuickFPS n'installe et ne lance jamais RTSS.
 
 La limite était avant dans LenovoPowerSwitch. QuickFPS la reprend à son premier démarrage, et la suspend pendant que « Optimiser » de LenovoPowerSwitch fait ses mesures.
 
@@ -42,7 +41,7 @@ Pour le retirer : Paramètres > Applications > Applications installées.
 
 ## Limites
 
-- **Jeux OpenGL et Vulkan** : le pilote graphique donne parfois tout l'écran au jeu, même en « sans bordure », et cache le nombre. QuickFPS agrandit alors la fenêtre du jeu de 2 pixels, hors de l'écran. Si un jeu le supporte mal, décocher « Passer devant le plein écran de … ». Si le nombre reste caché, « Copier un diagnostic » donne de quoi le signaler.
+- **Jeux OpenGL et Vulkan** : le pilote graphique donne parfois tout l'écran au jeu, même en « sans bordure », et cache le nombre. QuickFPS agrandit alors la fenêtre du jeu de 2 pixels, hors de l'écran. Si le nombre reste caché, « Copier un diagnostic » donne de quoi le signaler.
 - **Plein écran exclusif** : quelques jeux, surtout anciens, prennent seuls le contrôle de l'écran, et aucune fenêtre ne peut passer devant. Choisir « plein écran fenêtré » ou « sans bordure » dans le jeu.
 - **Génération d'images** : les images ajoutées par le jeu (DLSS, FSR) peuvent être comptées, celles ajoutées par le pilote (AFMF, Smooth Motion) non.
 - Comme tout affichage par-dessus un jeu, il peut empêcher Windows d'envoyer l'image directement à l'écran, ce qui ajoute un léger délai sur certains PC.
