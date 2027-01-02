@@ -109,6 +109,7 @@ namespace QuickFPS
         public void Look()
         {
             _looked = _now();
+            if (_install?.IsCompleted == false) return; // its files come before the end: started too early, it misses the open game
             try
             {
                 if (!_available)

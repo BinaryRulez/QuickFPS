@@ -206,7 +206,9 @@ internal sealed class LimiterTests : IDisposable
         limiter.Set(true, 90); // changed meanwhile
         Assert.Equal(LimitState.Installing, limiter.Status.State);
         Assert.Null(limiter.FollowInstall());
-        _driver.Missing = false;
+        _driver.Missing = false; // the files are there, but its setup still works
+        Play(limiter, 90, 12);
+        Assert.False(limiter.Status.Available || _driver.IsRunning);
         _driver.Installing.SetResult(true);
         Assert.Null(limiter.FollowInstall());
         Assert.True(limiter.Status.Available && limiter.Status.On && _driver.IsRunning);
