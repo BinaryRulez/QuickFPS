@@ -37,16 +37,16 @@ for (int i = 0; i < 60; i++) counter.Add(1, false, 10, Start + Second + i * Seco
 Check("follows a drop within a second", counter.Read(1, Start + 3 * Second) < 31);
 
 const string Steam = @"D:\SteamLibrary\steamapps\common\Hades\Hades.exe", Other = @"C:\Jeux\Vieux\jeu.exe", Vlc = @"C:\Program Files\VideoLAN\VLC\vlc.exe";
-Check("Steam game in a window", GameRules.IsGame(Steam, false, 60, false, null));
-Check("unknown program full screen", GameRules.IsGame(Other, true, 60, false, null));
-Check("unknown program in a window", !GameRules.IsGame(Other, false, 60, false, null));
-Check("known to Windows, in a window", GameRules.IsGame(Other, false, 60, true, null));
-Check("slide show", !GameRules.IsGame(Other, true, 2, false, null));
-Check("a game that stops for a while", GameRules.IsGame(Other, false, 0, false, null, true));
-Check("a game shop program without image", !GameRules.IsGame(Steam, true, 0, true, null));
-Check("a game that slows down", GameRules.IsGame(Other, true, 4, false, null, true));
-Check("video player full screen", !GameRules.IsGame(Vlc, true, 60, false, null));
-Check("the user decides", GameRules.IsGame(Vlc, false, 24, false, true) && !GameRules.IsGame(Steam, true, 60, true, false));
+Check("Steam game in a window", GameRules.IsGame(Steam, false, 60, false));
+Check("unknown program full screen", GameRules.IsGame(Other, true, 60, false));
+Check("unknown program in a window", !GameRules.IsGame(Other, false, 60, false));
+Check("known to Windows, in a window", GameRules.IsGame(Other, false, 60, true));
+Check("slide show", !GameRules.IsGame(Other, true, 2, false));
+Check("a game that stops for a while", GameRules.IsGame(Other, false, 0, false, true));
+Check("a game shop program without image", !GameRules.IsGame(Steam, true, 0, true));
+Check("a game that slows down", GameRules.IsGame(Other, true, 4, false, true));
+Check("video player full screen", !GameRules.IsGame(Vlc, true, 60, false));
+Check("ordinary program full screen", !GameRules.IsGame(@"C:\Program Files\Soft Organizer\SoftOrganizer.exe", true, 60, false));
 foreach (var test in typeof(LimiterTests).GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly))
 {
     if (test.Name == "Dispose") continue;

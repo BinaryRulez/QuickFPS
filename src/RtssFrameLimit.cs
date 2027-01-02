@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 using static QuickFPS.Texts;
@@ -58,6 +59,28 @@ namespace QuickFPS
             if (folder == null || IsRunning) return;
             Process.Start(new ProcessStartInfo(Path.Combine(folder, "RTSS.exe")) { WorkingDirectory = folder, WindowStyle = ProcessWindowStyle.Minimized })?.Dispose();
         }
+
+        public Task Close() => Task.Run(() =>
+        {
+            Thread.Sleep(700); // the running games must first hear that the limit is gone
+            int session;
+            using (var self = Process.GetCurrentProcess()) session = self.SessionId;
+            foreach (var process in Process.GetProcessesByName("RTSS"))
+                using (process)
+                {
+                    try
+                    {
+                        if (process.SessionId != session) continue;
+                        // Its window only hides in the notification area when it is closed: its main loop is asked to end.
+                        const int Quit = 0x12;
+                        foreach (ProcessThread thread in process.Threads) Native.PostThreadMessage(thread.Id, Quit, IntPtr.Zero, IntPtr.Zero);
+                        if (process.WaitForExit(4000)) continue;
+                        process.Kill();
+                        process.WaitForExit(2000);
+                    }
+                    catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception) { } // already gone
+                }
+        });
 
         public Task Install() => Task.Run(() =>
         {

@@ -41,9 +41,6 @@ namespace QuickFPS
         private double _rate;
         private readonly Native.EventCallback _onFrontChanged; // kept here: Windows holds a pointer to it
         private readonly IntPtr _frontHook;
-        private string _lastProgram;        // last one seen that shows images, for the "show in" menu
-        private bool _lastProgramShown;
-        private bool _canForce;             // whether that program may be hiding the number
         private int _previewUntil;
         private bool _isPreviewing;
         private readonly UpdateMenu _updates;
@@ -150,32 +147,22 @@ namespace QuickFPS
             foreach (var program in ProgramWindow.ReadAll(processes))
             {
                 // Stricter than for the window in front: covering the screen proves nothing here (wallpapers, overlays).
-                if (GameRules.IsGame(program.Path, false, _counter.Read(program.Process, now), WindowsGames.Contains(program.Path), ChoiceFor(program), _games.Contains(program.Process)))
+                if (GameRules.IsGame(program.Path, false, _counter.Read(program.Process, now), WindowsGames.Contains(program.Path), _games.Contains(program.Process)))
                     yield return program;
             }
         }
-
-        private bool? ChoiceFor(ProgramWindow program) => _settings.Choices.TryGetValue(program.Name, out bool shown) ? shown : (bool?)null;
 
         /// <returns>True when it is a game.</returns>
         private bool LookAtFront(ProgramWindow front, long now)
         {
             double rate = _counter.Read(front.Process, now, out bool isDirectX);
             bool isKnown = WindowsGames.Contains(front.Path);
-            bool? choice = ChoiceFor(front);
-            bool isGame = GameRules.IsGame(front.Path, front.FullScreen, rate, isKnown, choice, _games.Contains(front.Process));
-            if (!_settings.Untouched.Contains(front.Name) && (isGame || (choice != false && !GameRules.IsNeverAGame(front.Path) && (isKnown || GameRules.IsInLibrary(front.Path)))))
+            bool isGame = GameRules.IsGame(front.Path, front.FullScreen, rate, isKnown, _games.Contains(front.Process));
+            // A game that hides everything may not be counted either.
+            if (isGame || (!GameRules.IsNeverAGame(front.Path) && (isKnown || GameRules.IsInLibrary(front.Path))))
                 _fullScreen.Watch(front, rate, isDirectX);
             _diagnostic.Add(front, rate, isDirectX, isGame, _counter.Read(Diagnostic.WindowsCompositor, now));
 
-            // A game that hides everything may not be counted either: offered all the same.
-            bool isActive = rate > 0 || isKnown || GameRules.IsInLibrary(front.Path);
-            if (isActive && (isGame || choice != null || !GameRules.IsNeverAGame(front.Path)))
-            {
-                _canForce = front.FullScreen && !isDirectX;
-                _lastProgram = front.Name;
-                _lastProgramShown = isGame;
-            }
             if (isGame) _games.Add(front.Process);
             return isGame;
         }
@@ -280,10 +267,6 @@ namespace QuickFPS
         public Settings Settings => _settings;
         public UpdateMenu Updates => _updates;
         public bool IsPaused => _isPaused;
-        public string LastProgram => _lastProgram;
-        public bool IsLastProgramShown => _lastProgramShown;
-        public bool CanForce => _canForce;
-        public bool IsForced => !_settings.Untouched.Contains(_lastProgram);
         public Part[] SampleParts() => Parts(144, true);
 
         public void OpenWindow() => OpenWindow(null);
@@ -325,13 +308,6 @@ namespace QuickFPS
             {
                 menu.Enabled = _settings.ShowTemperatures;
                 _menu.Items.Add(menu);
-            }
-
-            if (_lastProgram != null)
-            {
-                _menu.Items.Add(new ToolStripSeparator());
-                _menu.Items.Add(Item(T("Afficher dans ", "Show in ") + _lastProgram, _lastProgramShown, ToggleProgram));
-                if (_canForce) _menu.Items.Add(Item(T("Passer devant le plein écran de ", "Stay in front of full screen ") + _lastProgram, IsForced, ToggleForced));
             }
 
             _menu.Items.Add(new ToolStripSeparator());
@@ -417,23 +393,6 @@ namespace QuickFPS
                 if (dialog.ShowDialog(owner) == DialogResult.OK) Change(() => set(Color.FromArgb(255, dialog.Color)));
         }
 
-        public void ToggleProgram()
-        {
-            _settings.Choices[_lastProgram] = _lastProgramShown = !_lastProgramShown;
-            _settings.Save();
-        }
-
-        public void ToggleForced()
-        {
-            if (IsForced)
-            {
-                _settings.Untouched.Add(_lastProgram);
-                _fullScreen.Restore();
-            }
-            else _settings.Untouched.Remove(_lastProgram);
-            _settings.Save();
-        }
-
         public void SetAutoUpdate(bool on)
         {
             _settings.AutoUpdate = on;
@@ -488,6 +447,7 @@ namespace QuickFPS
         {
             _window?.Close();
             _timer.Stop();
+            _limiter.WaitForClose();
             _tray.Visible = false;
             _preview.Hide();
             foreach (var overlay in _overlays.Values) overlay.Hide();

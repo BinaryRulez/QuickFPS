@@ -18,6 +18,9 @@ namespace QuickFPS
         public static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
         [DllImport("user32.dll")]
+        public static extern bool PostThreadMessage(int thread, int message, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
         public static extern bool ChangeWindowMessageFilter(int message, int flag);
 
         [DllImport("kernel32.dll")]

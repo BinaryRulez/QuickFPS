@@ -45,11 +45,10 @@ namespace QuickFPS
             const int Left = Margins, Right = 2 * Margins + Column, Top = 76;
             AddHeader(Card(Left, Margins, 2 * Column + Margins, 52));
             AddLimit(Card(Left, Top, Column, 78));
-            AddDisplay(Card(Left, Top + 90, Column, 306));
-            AddTemperatures(Card(Right, Top, Column, 130));
-            AddGame(Card(Right, Top + 142, Column, 84));
-            AddProgram(Card(Right, Top + 238, Column, 158));
-            ClientSize = new Size(Px(3 * Margins + 2 * Column), Px(Top + 396 + Margins));
+            AddDisplay(Card(Left, Top + 90, Column, 274));
+            AddTemperatures(Card(Right, Top, Column, 150));
+            AddProgram(Card(Right, Top + 162, Column, 202));
+            ClientSize = new Size(Px(3 * Margins + 2 * Column), Px(Top + 364 + Margins));
             ResumeLayout();
             ShowSettings();
         }
@@ -132,12 +131,12 @@ namespace QuickFPS
             AddChoices(card, 56, Lists.Sizes, i => _app.Change(() => settings.Size = Settings.Sizes[i]), () => Array.IndexOf(Settings.Sizes, settings.Size));
 
             AddLabel(card, T("Emplacement : clique où tu le veux", "Position: click where you want it"), _normal, 12, 92, 318, 20).ForeColor = Look.Muted;
-            var screen = new ScreenPicker(_scale) { AccessibleName = T("Emplacement", "Position"), Bounds = Area(12, 114, 318, 122) };
+            var screen = new ScreenPicker(_scale) { AccessibleName = T("Emplacement", "Position"), Bounds = Area(12, 114, 318, 102) };
             screen.Chosen += corner => _app.Change(() => settings.Corner = corner);
             card.Controls.Add(screen);
             _refresh.Add(() => screen.ShowSettings(settings, _app.SampleParts()));
 
-            AddColors(card, T("Couleur des FPS", "FPS colour"), 254, 118, () => settings.Color, c => settings.Color = c, () => true);
+            AddColors(card, T("Couleur des FPS", "FPS colour"), 234, 118, () => settings.Color, c => settings.Color = c, () => true);
         }
 
         private void AddTemperatures(Panel card)
@@ -147,42 +146,24 @@ namespace QuickFPS
             on = AddSwitch(card, T("Températures CPU et GPU", "CPU and GPU temperatures"), 12, _strong,
                 () => _app.Change(() => settings.ShowTemperatures = on.Checked));
             _refresh.Add(() => on.Checked = settings.ShowTemperatures);
-            AddColors(card, T("Couleur CPU", "CPU colour"), 50, 118, () => settings.CpuColor, c => settings.CpuColor = c, () => settings.ShowTemperatures);
-            AddColors(card, T("Couleur GPU", "GPU colour"), 88, 118, () => settings.GpuColor, c => settings.GpuColor = c, () => settings.ShowTemperatures);
-        }
-
-        private void AddGame(Panel card)
-        {
-            var shown = AddSwitch(card, "", 12, _normal, () => _app.ToggleProgram());
-            var forced = AddSwitch(card, T("Passer devant son plein écran", "Stay in front of its full screen"), 48, _normal, () => _app.ToggleForced());
-            var shownText = (Label)shown.Tag;
-            _help.SetToolTip((Label)forced.Tag, T("Pour les jeux OpenGL et Vulkan qui cachent le nombre : leur fenêtre est agrandie de 2 pixels, hors de l'écran.",
-                "For OpenGL and Vulkan games that hide the number: their window is made 2 pixels larger, off the screen."));
-            _refresh.Add(() =>
-            {
-                string program = _app.LastProgram;
-                SetText(shownText, program == null ? T("Aucun jeu lancé pour l'instant", "No game started yet") : T("Afficher dans ", "Show in ") + program);
-                shown.Enabled = program != null;
-                shown.Checked = program != null && _app.IsLastProgramShown;
-                forced.Enabled = program != null && _app.CanForce;
-                forced.Checked = program != null && _app.CanForce && _app.IsForced;
-                shownText.ForeColor = shown.Enabled ? Color.White : Look.Muted;
-                ((Label)forced.Tag).ForeColor = forced.Enabled ? Color.White : Look.Muted;
-            });
+            AddColors(card, T("Couleur CPU", "CPU colour"), 56, 118, () => settings.CpuColor, c => settings.CpuColor = c, () => settings.ShowTemperatures);
+            AddColors(card, T("Couleur GPU", "GPU colour"), 102, 118, () => settings.GpuColor, c => settings.GpuColor = c, () => settings.ShowTemperatures);
         }
 
         private void AddProgram(Panel card)
         {
             var settings = _app.Settings;
             var languages = Lists.Languages;
-            AddChoices(card, 12, languages.Select(l => l.Name).ToArray(), i => _app.SetLanguage(languages[i].Code), () => Array.FindIndex(languages, l => l.Code == settings.Language));
+            AddLabel(card, T("Programme", "Program"), _strong, 12, 8, 318, 24);
+            AddLabel(card, "Language / Langue", _normal, 12, 34, 318, 20).ForeColor = Look.Muted;
+            AddChoices(card, 56, languages.Select(l => l.Name).ToArray(), i => _app.SetLanguage(languages[i].Code), () => Array.FindIndex(languages, l => l.Code == settings.Language));
             ToggleSwitch daily = null;
-            daily = AddSwitch(card, T("Chercher une mise à jour chaque jour", "Check for updates every day"), 50, _normal, () => _app.SetAutoUpdate(daily.Checked));
+            daily = AddSwitch(card, T("Chercher une mise à jour chaque jour", "Check for updates every day"), 95, _normal, () => _app.SetAutoUpdate(daily.Checked));
             _refresh.Add(() => daily.Checked = settings.AutoUpdate);
-            AddButton(card, T("Rechercher maintenant", "Check for updates"), 12, 84, 155, 28, async () => await _app.Updates.Search(true));
-            AddButton(card, T("Copier un diagnostic", "Copy a diagnosis"), 175, 84, 155, 28, _app.CopyDiagnostic);
-            AddButton(card, "QuickFPS " + Updater.Current + T(" sur GitHub", " on GitHub"), 12, 118, 210, 28, _app.OpenSite);
-            AddButton(card, T("Quitter", "Quit"), 230, 118, 100, 28, _app.Exit);
+            AddButton(card, T("Rechercher maintenant", "Check for updates"), 12, 128, 155, 28, async () => await _app.Updates.Search(true));
+            AddButton(card, T("Copier un diagnostic", "Copy a diagnosis"), 175, 128, 155, 28, _app.CopyDiagnostic);
+            AddButton(card, "QuickFPS " + Updater.Current + T(" sur GitHub", " on GitHub"), 12, 162, 210, 28, _app.OpenSite);
+            AddButton(card, T("Quitter", "Quit"), 230, 162, 100, 28, _app.Exit);
         }
 
         // ------------------------------------------------------------------ pieces

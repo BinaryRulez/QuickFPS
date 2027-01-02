@@ -29,6 +29,7 @@ namespace QuickFPS
             "Discord", "ms-teams", "Teams", "Zoom", "obs64", "mstsc", "vmware", "VirtualBoxVM", "parsecd",
             "steam", "steamwebhelper", "EpicGamesLauncher", "EpicWebHelper", "RiotClientUx", "RiotClientServices",
             "Launcher", "LauncherPatcher", "SocialClubHelper", "wallpaper32", "wallpaper64",
+            "SoftOrganizer",
         };
 
         /// <summary>Installed by a game shop.</summary>
@@ -36,14 +37,11 @@ namespace QuickFPS
 
         public static bool IsNeverAGame(string path) => NotGames.Contains(Path.GetFileNameWithoutExtension(path));
 
-        /// <param name="choice">What the user has decided for this program, if anything.</param>
         /// <param name="wasGame">Already recognised a moment ago.</param>
-        public static bool IsGame(string path, bool fullScreen, double rate, bool knownToWindows, bool? choice, bool wasGame = false)
+        public static bool IsGame(string path, bool fullScreen, double rate, bool knownToWindows, bool wasGame = false)
         {
-            if (choice == false) return false;
             if (wasGame) return true; // even slow or stopped, a game is still a game
             if (rate <= 0) return false;
-            if (choice == true) return true;
             if (IsNeverAGame(path)) return false;
             if (knownToWindows || IsInLibrary(path)) return true;
             return fullScreen && rate >= MinimumRate;

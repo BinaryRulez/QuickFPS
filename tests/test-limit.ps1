@@ -67,7 +67,11 @@ try {
     Wait 15
     Test-Fps '60 after RTSS was closed, then the switch turned off and on' 57 63
     Click 'Limite de FPS* > Sans limite'
+    $time = [Diagnostics.Stopwatch]::StartNew()
+    while ((Get-Process RTSS -ErrorAction SilentlyContinue) -and $time.Elapsed.TotalSeconds -lt 10) { Wait 0.1 }
+    Assert (-not (Get-Process RTSS* -ErrorAction SilentlyContinue)) "RTSS closed in $([Math]::Round($time.Elapsed.TotalSeconds, 1)) s" # 4.7 s or more: it had to be killed
     Test-Fps 'taken away' 85 2000
+    Assert ($type.GetField('_limiter', $private).GetValue($app).Status.On -eq $false -and -not (Get-Process RTSS -ErrorAction SilentlyContinue)) 'and it stays closed'
     Stop-Process $process -Force; $process.WaitForExit()
 
     Click 'Limite de FPS* > 40 FPS'
@@ -77,7 +81,7 @@ try {
     $rtss = [Activator]::CreateInstance($type.Assembly.GetType('QuickFPS.RtssFrameLimit'), $true)
     Assert ($rtss.Read() -eq 40) 'the limit stays without QuickFPS'
     $uninstall = Start-Process $Exe '--uninstall --quiet' -PassThru -Wait
-    Assert ($uninstall.ExitCode -eq 0 -and $rtss.Read() -eq 0) 'and goes with it'
+    Assert ($uninstall.ExitCode -eq 0 -and $rtss.Read() -eq 0 -and -not (Get-Process RTSS -ErrorAction SilentlyContinue)) 'and goes with it'
 }
 catch { Save-Screen 'limit-failure.png'; throw }
 finally {
